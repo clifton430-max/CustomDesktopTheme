@@ -1,10 +1,13 @@
-import { ArrowSquareOut, Copy, Export, Pause, Play, Plus, Selection, Trash, X } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowCounterClockwise, ArrowSquareOut, Copy, DownloadSimple, Export, Pause, PencilSimple, Play, Plus, Selection, Trash, X } from "@phosphor-icons/react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pickAndReceive } from "../App";
+import { bringIn } from "../character/incoming";
+import { framesOf, type Size } from "../character/pixels";
 import { Button, Choice, Confirm, EditableName, Group, IconButton, Slider, Toggle } from "../design/ui";
-import { api, fileUrl, pickPath, reveal, type Asset, type AsepriteStatus, type Character, type Clip, type Motion, type Recipe } from "../lib/api";
+import { api, fileUrl, pickAnimations, pickPath, reveal, type Asset, type AsepriteStatus, type Character, type Clip, type Motion, type Recipe } from "../lib/api";
 import { SpritePlayer, useSprite } from "../stage/SpritePlayer";
 import { assetById, attempt, createCharacter, duplicate, editCharacter, go, openCharacter, remove, rename, say, useStudio } from "../store";
+import { FrameEditor } from "./FrameEditor";
 
 const MOTIONS: { motion: Motion; label: string; frames: number; fps: number }[] = [
   { motion: "idle", label: "Idle", frames: 6, fps: 6 }, { motion: "walk", label: "Walk", frames: 8, fps: 10 },
@@ -48,6 +51,8 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
   const [working, setWorking] = useState(false);
   const [aseprite, setAseprite] = useState<AsepriteStatus | null>(null);
   const { sprite, recipe: shown, busy, error } = useSprite(asset.id, recipe);
+  const [editing, setEditing] = useState<{ index: number; pixels: Uint8ClampedArray[]; size: Size } | null>(null);
+  const [fresh, setFresh] = useState(false); // saved in Aseprite since we last looked
   const preview = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ w: 400, h: 400 });
 
@@ -57,7 +62,20 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
   const setClip = (change: Partial<Clip>) => set({ clips: recipe.clips.map((c, i) => (i === index ? { ...c, ...change } : c)) });
 
   useEffect(() => { void api.aseprite().then(setAseprite, () => {}); }, []);
+  const opened = character.doc.aseprite;
   useEffect(() => {
+    if (!opened) return;
+    const look = () => void api.savedAt(opened.file).then((t) => setFresh(t > opened.savedAt), () => setFresh(false));
+    look();
+    addEventListener("focus", look);
+    return () => removeEventListener("focus", look);
+  }, [opened?.file, opened?.savedAt]);
+  const onClip = useCallback((c: Clip) => {
+    const now = useStudio.getState().characters.find((x) => x.id === character.id)?.doc.recipe;
+    if (now && editing) editCharacter(character.id, { recipe: { ...now, clips: now.clips.map((x, i) => (i === editing.index ? c : x)) } });
+  }, [character.id, editing]);
+  useEffect(() => {
+    if (editing) return;
     const watch = new ResizeObserver(([e]) => setRoom({ w: e.contentRect.width, h: e.contentRect.height }));
     watch.observe(preview.current!);
     const keys = (e: KeyboardEvent) => {
@@ -67,7 +85,7 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
     };
     addEventListener("keydown", keys);
     return () => { watch.disconnect(); removeEventListener("keydown", keys); };
-  }, []);
+  }, [editing]);
 
   // Whole-number scaling only, so every sprite pixel stays the same size.
   const scale = sprite ? Math.max(1, Math.floor(Math.min(room.w / sprite.frameWidth, room.h / sprite.frameHeight))) : 1;
@@ -86,8 +104,23 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
   async function openAseprite() {
     if (!aseprite?.found) { go("settings"); return; }
     setWorking(true);
-    if (await attempt(() => api.openInAseprite(character.id, asset.id, recipe, character.name))) say("Opened a new copy in Aseprite");
+    const copy = await attempt(() => api.openInAseprite(character.id, asset.id, recipe, character.name));
+    if (copy) { editCharacter(character.id, { aseprite: copy }); say("Opened in Aseprite. Save there, then come back here to use your changes"); }
     setWorking(false);
+  }
+  async function bring(path: string) {
+    setWorking(true);
+    await attempt(() => bringIn(character, busy ? null : sprite, path));
+    if (path === opened?.file) editCharacter(character.id, { aseprite: { file: path, savedAt: await api.savedAt(path).catch(() => Date.now()) } });
+    setWorking(false);
+  }
+  const edit = () => attempt(async () => {
+    if (!sprite) return;
+    setEditing({ index, pixels: await framesOf(sprite, index, clip.frames), size: { w: sprite.frameWidth, h: sprite.frameHeight } });
+  });
+
+  if (editing) {
+    return <FrameEditor clip={recipe.clips[editing.index]} pixels={editing.pixels} size={editing.size} onClip={onClip} onClose={() => { setEditing(null); setFrame(0); }} />;
   }
 
   return (
@@ -98,9 +131,11 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
             {characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <Button look="quiet" icon={<Plus size={16} />} onClick={pickAndReceive}>New</Button>
+          <Button look="quiet" icon={<DownloadSimple size={16} />} disabled={working} onClick={() => void attempt(async () => { for (const p of await pickAnimations()) await bring(p); })}>Open animation</Button>
           <span className="flex-1" />
+          {fresh && opened && <Button look="primary" disabled={working || busy || !sprite} onClick={() => void bring(opened.file)}>Use changes from Aseprite</Button>}
           <Button icon={<ArrowSquareOut size={18} />} disabled={working || !sprite} onClick={openAseprite}>{aseprite && !aseprite.found ? "Set up Aseprite" : "Open in Aseprite"}</Button>
-          <Button look="primary" icon={<Export size={18} />} disabled={working || !sprite} onClick={save}>Export</Button>
+          <Button look={fresh ? "solid" : "primary"} icon={<Export size={18} />} disabled={working || !sprite} onClick={save}>Export</Button>
         </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 px-4">
@@ -127,7 +162,8 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
                   </button>
                 ))}
               </div>
-              {sprite && <span className="pl-2 text-muted [font-variant-numeric:lining-nums_tabular-nums]">{sprite.stillWidth} × {sprite.stillHeight} px</span>}
+              <Button look="quiet" icon={<PencilSimple size={16} />} disabled={!sprite || busy || working || playable !== index} onClick={() => void edit()}>Edit frames</Button>
+              {sprite && <span className="text-muted [font-variant-numeric:lining-nums_tabular-nums]">{sprite.stillWidth} × {sprite.stillHeight} px</span>}
             </figcaption>
           </figure>
         </div>
@@ -168,6 +204,7 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
           <Slider label="Colors" min={3} max={48} step={1} value={recipe.colors} onChange={(colors) => set({ colors })} />
           <Toggle label="Dark outline" checked={recipe.outline} onChange={(outline) => set({ outline })} />
           <Toggle label="Dithered shading" checked={recipe.dither} onChange={(dither) => set({ dither })} />
+          {recipe.clips.some((c) => c.drawn) && <p className="text-sm text-muted">Animations you edited by hand keep their own size and colors.</p>}
         </Group>
         <Group title="Animation" aside={<IconButton label="Remove this animation" disabled={recipe.clips.length < 2} onClick={() => { set({ clips: recipe.clips.filter((_, i) => i !== index) }); select(Math.max(0, index - 1)); }}><X size={17} /></IconButton>}>
           <EditableName value={clip.name} onChange={(name) => setClip({ name })} className="-mx-2 px-2 py-1 text-lg" />
@@ -176,15 +213,28 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
               {MOTIONS.map((m) => <option key={m.motion} value={m.motion}>{m.label}</option>)}
             </select>
           </label>
-          <Slider label="Frames" min={2} max={16} step={1} value={clip.frames} onChange={(frames) => setClip({ frames })} />
+          {!clip.drawn && <Slider label="Frames" min={2} max={16} step={1} value={clip.frames} onChange={(frames) => setClip({ frames })} />}
           <Slider label="Speed" min={1} max={24} step={1} value={clip.fps} show={(v) => `${v} fps`} onChange={(fps) => setClip({ fps })} />
-          <Slider label="Strength" min={0} max={2} step={0.05} value={clip.energy} show={(v) => `${Math.round(v * 100)}%`} onChange={(energy) => setClip({ energy })} />
-          <p className="text-sm text-muted">{recipe.poses ? "Walking, jumping, sleeping and blinking use their own drawings. Fine-tune any frame in Aseprite." : "Motions pose the whole sprite. To redraw arms, legs or a blink, open it in Aseprite."}</p>
+          {!clip.drawn && <Slider label="Strength" min={0} max={2} step={0.05} value={clip.energy} show={(v) => `${Math.round(v * 100)}%`} onChange={(energy) => setClip({ energy })} />}
+          {clip.drawn && (
+            <Button className="w-full" icon={<ArrowCounterClockwise size={16} />} onClick={() => {
+              const mine = clip;
+              setClip({ drawn: null, frames: Math.min(16, Math.max(2, clip.frames)) });
+              say("Back to the generated frames", { action: { label: "Use my frames", run: () => onClipAt(character.id, mine) } });
+            }}>Go back to generated frames</Button>
+          )}
+          <p className="text-sm text-muted">{clip.drawn ? "These frames are edited by hand. Motion only decides when the desktop character uses this animation." : recipe.poses ? "Walking, jumping, sleeping and blinking use their own drawings. Fine-tune any frame in Aseprite." : "Motions pose the whole sprite. To redraw arms, legs or a blink, open it in Aseprite."}</p>
         </Group>
       </aside>
       {doomed && <Confirm title="Delete this character?" body={`${character.name} and its settings will be gone. Files you exported stay where they are.`} action="Delete character" onConfirm={() => void remove("characters", character.id)} onClose={() => setDoomed(false)} />}
     </div>
   );
+}
+
+/** Puts a clip back by name, wherever it is by now. */
+function onClipAt(id: string, clip: Clip) {
+  const recipe = useStudio.getState().characters.find((c) => c.id === id)?.doc.recipe;
+  if (recipe) editCharacter(id, { recipe: { ...recipe, clips: recipe.clips.map((c) => (c.name === clip.name ? clip : c)) } });
 }
 
 function SourceView({ asset, lasso, active, onDone }: { asset: Asset; lasso: [number, number][]; active: boolean; onDone: (l: [number, number][]) => void }) {

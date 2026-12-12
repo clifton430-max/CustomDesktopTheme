@@ -33,5 +33,10 @@ export function useHistory(theme: Theme) {
   };
 }
 
-/** True while typing, when letter and arrow keys belong to the field. */
-export const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement).closest("input, textarea, select, dialog");
+/** True when a key belongs to the focused field. Sliders and switches keep only their arrow keys. */
+export function typing(e: KeyboardEvent): boolean {
+  const t = e.target as HTMLElement;
+  if (t.closest("dialog, textarea, select")) return true;
+  const field = t.closest("input");
+  return !!field && (!["range", "checkbox", "color"].includes(field.type) || e.key.startsWith("Arrow"));
+}

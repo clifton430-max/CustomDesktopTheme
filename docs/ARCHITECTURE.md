@@ -56,6 +56,12 @@ src-tauri/examples/bridge.rs   development only
 
 **Every folder icon can be undone.** `icons.rs` records a folder before changing it and copies any icon it already had. It never touches bundles or system folders. The nine slots are the same in every theme, so switching themes can re-dress the same folders.
 
+**Hand-drawn frames sit inside a clip.** `drawn` in a clip points to a picture with the frames side by side, and to how long each stays. Rendering uses it instead of the motion, so playback, export, the desktop and theme files need no special cases. Frames of every size are put on one canvas, standing on the same ground line.
+
+**Frame strips are never overwritten.** Each save in the editor adds a new picture and then removes the one before, so Cancel, copies of a character and other themes keep what they point to.
+
+**Coming back from Aseprite compares pixels.** A clip that looks the same stays generated and keeps its sliders. The file's path names a folder on this computer, so exporting a theme removes it.
+
 ## Where the next stages attach
 
 - **Another AI service:** implement `Provider` and `Session` in `ai/`, and choose it in `Studio::open`. Keep any key in the OS keychain, never in the UI.

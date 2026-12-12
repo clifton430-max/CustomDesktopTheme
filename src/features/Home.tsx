@@ -13,7 +13,7 @@ export function Home() {
   const theme = useStudio(activeTheme);
   const [doomed, setDoomed] = useState<Asset | null>(null);
   const palette = assetById({ assets }, theme?.doc.paletteId)?.analysis?.swatches ?? [];
-  const uploads = assets.filter((a) => !a.name.endsWith(" icon.png")); // made in Icons, not uploaded
+  const uploads = assets.filter((a) => !/ (icon|frames)\.png$/.test(a.name)); // made here, not uploaded
   const recent = [...themes].sort((a, b) => b.updated - a.updated).slice(0, 12);
 
   return (

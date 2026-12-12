@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Character, type Clip, type Recipe, type Sprite } from "../lib/api";
 
+/** How long one round of a clip takes, in milliseconds. */
+export const clipTime = (c: Clip) => ((c.drawn?.holds.reduce((a, b) => a + b, 0) ?? c.frames) / c.fps) * 1000;
+
 /** Draws one clip of a sprite sheet with hard pixels. The sheet has one row per clip. */
 export function SpritePlayer({ sprite, clips, clip, scale, playing = true, frame: fixed, onFrame, flip, className }: {
   sprite: Sprite; clips: Clip[]; clip: number; scale: number; playing?: boolean; frame?: number;
@@ -23,11 +26,14 @@ export function SpritePlayer({ sprite, clips, clip, scale, playing = true, frame
     };
     sheet.onload = () => {
       draw();
-      if (playing) timer = window.setInterval(() => { n = (n + 1) % current.frames; draw(); report.current?.(n); }, 1000 / current.fps);
+      const next = () => {
+        timer = window.setTimeout(() => { n = (n + 1) % current.frames; draw(); report.current?.(n); next(); }, (1000 / current.fps) * (current.drawn?.holds[n % current.frames] ?? 1));
+      };
+      if (playing) next();
     };
     sheet.src = sprite.sheet;
-    return () => { sheet.onload = null; clearInterval(timer); };
-  }, [sprite, clip, current?.frames, current?.fps, playing, playing ? 0 : fixed, w, h]);
+    return () => { sheet.onload = null; clearTimeout(timer); };
+  }, [sprite, clip, current?.frames, current?.fps, current?.drawn, playing, playing ? 0 : fixed, w, h]);
 
   return <canvas ref={ref} width={w} height={h} className={className} style={{ width: w * scale, height: h * scale, imageRendering: "pixelated", transform: flip ? "scaleX(-1)" : undefined }} />;
 }

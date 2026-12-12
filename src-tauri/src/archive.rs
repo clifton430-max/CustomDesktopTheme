@@ -90,6 +90,14 @@ fn without_places(mut doc: Value) -> Value {
     doc
 }
 
+/// Where a character was opened in Aseprite names a folder on this computer, and so its owner.
+fn without_paths(mut doc: Value) -> Value {
+    if let Some(d) = doc.as_object_mut() {
+        d.remove("aseprite");
+    }
+    doc
+}
+
 pub fn export(store: &Store, id: &str, path: &Path) -> Result<()> {
     let theme = store.list(Shelf::Themes)?.into_iter().find(|t| t.id == id).context("That theme is no longer in the library")?;
     let mut used = BTreeSet::new();
@@ -103,7 +111,7 @@ pub fn export(store: &Store, id: &str, path: &Path) -> Result<()> {
         format: FORMAT,
         made_with: format!("CustomDesktopTheme {}", env!("CARGO_PKG_VERSION")),
         theme: Part { doc: without_places(theme.doc.clone()), ..part(&theme) },
-        characters: characters.iter().map(part).collect(),
+        characters: characters.iter().map(|c| Part { doc: without_paths(c.doc.clone()), ..part(c) }).collect(),
         assets: assets
             .iter()
             .map(|a| Picture {
@@ -140,7 +148,7 @@ pub fn export(store: &Store, id: &str, path: &Path) -> Result<()> {
             let recipe = serde_json::from_value::<Recipe>(c.doc["recipe"].clone());
             let (Some(asset), Ok(recipe)) = (asset, recipe) else { continue };
             // A character whose settings no longer render is still exported, just without its sheet.
-            let Ok(r) = media::still_of(asset).and_then(|s| sprite::render(&s, &recipe)) else { continue };
+            let Ok(r) = media::still_of(asset).and_then(|s| sprite::render(&s, &recipe, &|id| media::still_of(&store.asset(id)?))) else { continue };
             let (sheet, meta) = sprite::export::sheet(&r);
             let mut png = std::io::Cursor::new(vec![]);
             sheet.write_to(&mut png, image::ImageFormat::Png)?;
@@ -224,8 +232,9 @@ pub fn import(store: &Store, library: &Path, path: &Path) -> Result<Value> {
             added.push(asset);
         }
         for c in &m.characters {
-            serde_json::from_value::<Recipe>(c.doc["recipe"].clone()).context("This theme file is damaged")?;
-            if !c.doc["assetId"].as_str().is_some_and(|a| ids.contains_key(a)) {
+            let recipe: Recipe = serde_json::from_value(c.doc["recipe"].clone()).context("This theme file is damaged")?;
+            let drawn = recipe.clips.iter().filter_map(|c| c.drawn.as_ref()).all(|d| ids.contains_key(&d.asset_id));
+            if !drawn || !c.doc["assetId"].as_str().is_some_and(|a| ids.contains_key(a)) {
                 bail!("This theme file is incomplete");
             }
             ids.insert(c.id.clone(), Uuid::new_v4().to_string());
@@ -277,7 +286,7 @@ mod tests {
         figure().to_rgb8().save(&src).unwrap();
         let a = media::import(&h.library(), &src, None).unwrap();
         h.store.save_asset(&a).unwrap();
-        let c = h.store.save(Shelf::Characters, &Uuid::new_v4().to_string(), "Girl", &json!({ "assetId": a.id, "recipe": recipe() })).unwrap();
+        let c = h.store.save(Shelf::Characters, &Uuid::new_v4().to_string(), "Girl", &json!({ "assetId": a.id, "recipe": recipe(), "aseprite": { "file": "/Users/someone/girl.aseprite" } })).unwrap();
         let t = h.store.save(Shelf::Themes, &Uuid::new_v4().to_string(), "Night", &json!({
             "wallpaperId": a.id, "eyesFor": { a.id.clone(): [] }, "companion": { "characterId": c.id },
             "widgets": [{ "kind": "weather", "options": { "place": { "name": "Hometown" } } }],
@@ -310,7 +319,7 @@ mod tests {
         let mut zip = ZipArchive::new(File::open(file).unwrap()).unwrap();
         let mut text = String::new();
         zip.by_name("theme.json").unwrap().read_to_string(&mut text).unwrap();
-        assert!(!text.contains("Hometown"));
+        assert!(!text.contains("Hometown") && !text.contains("someone"));
         assert!((0..zip.len()).any(|i| format!("{:?}", zip.by_index(i).unwrap().name()).contains("sheet.png")));
     }
 

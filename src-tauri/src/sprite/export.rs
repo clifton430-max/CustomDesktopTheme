@@ -22,7 +22,7 @@ pub fn sheet(r: &Rendered) -> (RgbaImage, Value) {
                 "rotated": false, "trimmed": false,
                 "spriteSourceSize": { "x": 0, "y": 0, "w": fw, "h": fh },
                 "sourceSize": { "w": fw, "h": fh },
-                "duration": clip.frame_ms,
+                "duration": clip.times[col],
             }));
         }
         let last = index + clip.frames.len() - 1;
@@ -42,10 +42,10 @@ pub fn gif(clip: &RenderedClip, scale: u32, path: &Path) -> Result<()> {
     let (w, h) = (w * scale, h * scale);
     let mut enc = gif::Encoder::new(fs::File::create(path)?, w as u16, h as u16, &[])?;
     enc.set_repeat(gif::Repeat::Infinite)?;
-    for f in &clip.frames {
+    for (f, ms) in clip.frames.iter().zip(&clip.times) {
         let mut big = imageops::resize(f, w, h, imageops::FilterType::Nearest).into_raw();
         let mut frame = gif::Frame::from_rgba_speed(w as u16, h as u16, &mut big, 10);
-        frame.delay = (clip.frame_ms / 10).max(2) as u16;
+        frame.delay = (ms / 10).max(2) as u16;
         // Without this, transparent frames pile up on top of each other.
         frame.dispose = gif::DisposalMethod::Background;
         enc.write_frame(&frame)?;

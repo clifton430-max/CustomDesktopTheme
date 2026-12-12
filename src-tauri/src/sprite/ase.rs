@@ -29,10 +29,10 @@ fn chunk(kind: u16, body: Buf) -> Vec<u8> {
 }
 
 pub fn encode(r: &Rendered) -> Result<Vec<u8>> {
-    let frames: Vec<_> = r.clips.iter().flat_map(|c| c.frames.iter().map(move |f| (f, c.frame_ms))).collect();
+    let frames: Vec<_> = r.clips.iter().flat_map(|c| c.frames.iter().zip(c.times.iter().copied())).collect();
     let (w, h) = frames[0].0.dimensions();
     let colors: Vec<[u8; 4]> =
-        r.base.pixels().filter(|p| p[3] > 0).map(|p| p.0).collect::<BTreeSet<_>>().into_iter().take(256).collect();
+        r.base.pixels().chain(frames.iter().flat_map(|f| f.0.pixels())).filter(|p| p[3] > 0).map(|p| p.0).collect::<BTreeSet<_>>().into_iter().take(256).collect();
 
     let mut body = vec![];
     for (i, (img, ms)) in frames.iter().enumerate() {
@@ -133,7 +133,7 @@ mod tests {
     /// Checks our writer against the real program when it is installed.
     #[test]
     fn aseprite_reads_our_files() {
-        let r = crate::sprite::render(&figure(), &recipe()).unwrap();
+        let r = crate::sprite::render(&figure(), &recipe(), &|_| unreachable!()).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("t.aseprite");
         std::fs::write(&file, encode(&r).unwrap()).unwrap();

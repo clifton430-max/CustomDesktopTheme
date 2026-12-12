@@ -43,6 +43,12 @@ pub enum Request {
     RenderSprite { asset_id: String, recipe: Recipe },
     ExportSprite { asset_id: String, recipe: Recipe, name: String, dir: PathBuf },
     OpenInAseprite { asset_id: String, recipe: Recipe, name: String, character_id: String },
+    /// Keeps a strip of hand-drawn frames.
+    KeepFrames { name: String, png_base64: String },
+    /// Reads animations made in Aseprite or elsewhere.
+    OpenAnimations { path: PathBuf },
+    /// When a file opened from here in Aseprite was last saved, in Unix milliseconds.
+    SavedAt { path: PathBuf },
     SetSetting { key: String, value: Option<String> },
     Aseprite,
     SetAsepritePath { path: Option<String> },
@@ -171,7 +177,28 @@ impl Studio {
                 let file = unused(&dir.join(format!("{}.aseprite", sprite::export::file_name(&name))));
                 fs::write(&file, sprite::ase::encode(&self.render(&asset_id, &recipe)?)?)?;
                 aseprite::open(&app, &file)?;
-                json!({ "file": file })
+                json!({ "file": file, "savedAt": saved_at(&file)? })
+            }
+            Request::KeepFrames { name, png_base64 } => {
+                let strip = image::load_from_memory(&B64.decode(png_base64)?)?.to_rgba8();
+                json!(self.keep_frames(&name, &strip)?)
+            }
+            Request::OpenAnimations { path } => {
+                let clips = sprite::frames::open(&path, self.aseprite()?.as_ref())?;
+                json!(clips.iter()
+                    .map(|c| {
+                        let asset = self.keep_frames(&c.name, &sprite::frames::strip(&c.frames))?;
+                        Ok(json!({ "name": c.name, "fps": c.fps, "holds": c.holds, "asset": asset }))
+                    })
+                    .collect::<Result<Vec<_>>>()?)
+            }
+            Request::SavedAt { path } => {
+                // Only files this app made for Aseprite, so the UI can't probe the rest of the disk.
+                let path = fs::canonicalize(&path)?;
+                if !path.starts_with(fs::canonicalize(self.root.join("characters"))?) {
+                    bail!("Not a file from here");
+                }
+                json!(saved_at(&path)?)
             }
             Request::SetSetting { key, value } => {
                 if !["mode", "activeTheme"].contains(&key.as_str()) {
@@ -239,7 +266,18 @@ impl Studio {
     }
 
     fn render(&self, asset_id: &str, recipe: &Recipe) -> Result<sprite::Rendered> {
-        sprite::render(&media::still_of(&self.store.asset(asset_id)?)?, recipe)
+        sprite::render(&media::still_of(&self.store.asset(asset_id)?)?, recipe, &|id| media::still_of(&self.store.asset(id)?))
+    }
+
+    fn keep_frames(&self, name: &str, strip: &RgbaImage) -> Result<media::Asset> {
+        let library = self.root.join("assets");
+        let temp = library.join(format!("frames-{}.png", uuid::Uuid::new_v4()));
+        strip.save(&temp)?;
+        let asset = media::import(&library, &temp, Some(&format!("{name} frames.png")));
+        fs::remove_file(&temp).ok();
+        let asset = asset?;
+        self.store.save_asset(&asset)?;
+        Ok(asset)
     }
 
     fn aseprite(&self) -> Result<Option<aseprite::Aseprite>> {
@@ -263,6 +301,10 @@ impl Studio {
         }
         Ok(Value::Null)
     }
+}
+
+fn saved_at(path: &Path) -> Result<i64> {
+    Ok(fs::metadata(path)?.modified()?.duration_since(std::time::UNIX_EPOCH)?.as_millis() as i64)
 }
 
 fn data_url(img: &RgbaImage) -> Result<String> {

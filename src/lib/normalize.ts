@@ -106,11 +106,17 @@ const MOTIONS: readonly Motion[] = ["idle", "walk", "run", "sleep", "sit", "danc
 
 export function normalizeCharacter(raw: unknown): CharacterDoc {
   const d = obj(raw), r = obj(d.recipe);
-  const clips: Clip[] = arr(r.clips, 40).map(obj).map((c) => ({
-    name: str(c.name, 60, "Animation") || "Animation", motion: one(c.motion, MOTIONS, "idle"), frames: Math.round(num(c.frames, 1, 24, 6)), fps: Math.round(num(c.fps, 1, 30, 8)), energy: num(c.energy, 0, 2, 1),
+  const ase = obj(d.aseprite);
+  const drawn = (v: unknown): Clip["drawn"] => {
+    const x = obj(v), assetId = id(x.assetId), holds = arr(x.holds, 120).map((h) => Math.round(num(h, 1, 24, 1)));
+    return assetId && holds.length ? { assetId, holds } : null;
+  };
+  const clips: Clip[] = arr(r.clips, 40).map(obj).map((c) => ({ c, d: drawn(c.drawn) })).map(({ c, d }) => ({
+    name: str(c.name, 60, "Animation") || "Animation", motion: one(c.motion, MOTIONS, "idle"), frames: d ? d.holds.length : Math.round(num(c.frames, 1, 24, 6)), fps: Math.round(num(c.fps, 1, 30, 8)), energy: num(c.energy, 0, 2, 1), ...(d && { drawn: d }),
   }));
   return {
     schemaVersion: 1, assetId: str(d.assetId, 80),
+    ...(typeof ase.file === "string" && { aseprite: { file: ase.file, savedAt: num(ase.savedAt, 0, 1e15, 0) } }),
     recipe: {
       lasso: arr(r.lasso, 5000).map((p) => arr(p, 2)).filter((p) => p.length === 2).map(([x, y]) => [num(x, 0, 1, 0), num(y, 0, 1, 0)]),
       tolerance: num(r.tolerance, 0, 1, 0.35), height: Math.round(num(r.height, 16, 256, 64)), colors: Math.round(num(r.colors, 2, 64, 16)),

@@ -28,6 +28,12 @@ The studio talks to Codex, the part of the ChatGPT app that other programs can u
 
 **Before selling or hosting this app:** OpenAI allows this connection for local and open-source apps and [not for commercial or hosted ones](https://learn.chatgpt.com/docs/app-server#auth-endpoints). Their commercial route, Sign in with ChatGPT, [doesn't support image generation](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) as of December 2026. A commercial version needs another `Provider`, such as an image API with its own key.
 
+## Editing frames
+
+In Character Studio, **Edit frames** opens the current animation. Keys: B pencil, E eraser, G fill, I pick a color (or hold Option), V move, `[` and `]` brush size, `,` and `.` previous and next frame.
+
+**Open in Aseprite** makes a copy for Aseprite. Save it there, come back, and **Use changes from Aseprite** appears. Only the animations you changed are replaced. **Open animation** reads `.aseprite` files (Aseprite needed), sprite sheets with their `.json`, and GIFs. Animations are matched by name.
+
 ## On the desktop (Mac)
 
 **Put on desktop** in Theme Creator places the live wallpaper behind your icons on every screen and the character on the main one. Drag the character to move it, click it for a reaction, and leave the mouse still for a minute and it naps. Everything around the character stays clickable.
@@ -45,7 +51,7 @@ Closing the studio leaves the theme running; the eyes in the menu bar bring the 
 | Foundation | App shell, picture-driven design system, light/dark, SQLite storage, autosave, uploads by picker or drop | |
 | Dashboard | Live theme preview, recent themes, characters, uploads | |
 | Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | More than one variation at a time |
-| Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, PNG/JSON/GIF/`.aseprite` export, open in Aseprite | Frame editing, importing Aseprite edits |
+| Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, frame editor (pencil, eraser, fill, move, timing, undo), PNG/JSON/GIF/`.aseprite` export, edit in Aseprite and bring the changes back, open sprite sheets and GIFs | Selecting and copying part of a frame |
 | Library | Search, rename, duplicate, delete, collections, preview, save a theme as one file and open it elsewhere ([format](docs/THEME_FORMAT.md)) | |
 | Icons | Nine folder icons per theme, illustrated by ChatGPT or drawn instantly in the theme's colors; put on real folders, updated when the theme changes, fully restorable | Single icons from your own pictures, app icons |
 | Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, restore on launch, menu bar item, open at login | Per-screen themes and widgets |

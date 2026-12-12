@@ -9,7 +9,10 @@ export interface Asset {
 }
 
 export type Motion = "idle" | "walk" | "run" | "sleep" | "sit" | "dance" | "jump" | "poke";
-export interface Clip { name: string; motion: Motion; frames: number; fps: number; energy: number }
+export interface Clip { name: string; motion: Motion; frames: number; fps: number; energy: number;
+  /** Edited by hand: frames side by side in one picture, and how many steps each one stays. */
+  drawn?: { assetId: string; holds: number[] } | null;
+}
 export interface Recipe {
   lasso: [number, number][]; tolerance: number; height: number; colors: number;
   outline: boolean; dither: boolean; clips: Clip[];
@@ -107,7 +110,12 @@ export interface Generation {
   id: string; themeId: string; steps: Step[]; current: number; done: boolean; error: string | null;
   name: string | null; wallpaper: Asset | null; eyes: Eye[] | null; character: Asset | null; layer: Asset | null; icons: { slot: Slot; asset: Asset }[];
 }
-export interface CharacterDoc { schemaVersion: 1; assetId: string; recipe: Recipe }
+export interface CharacterDoc {
+  schemaVersion: 1; assetId: string; recipe: Recipe;
+  /** The last copy opened in Aseprite, and when it had last been saved as far as we know. */
+  aseprite?: { file: string; savedAt: number };
+}
+export interface IncomingClip { name: string; fps: number; holds: number[]; asset: Asset }
 export interface Entry<D> { id: string; name: string; created: number; updated: number; doc: D }
 export type Theme = Entry<ThemeDoc>;
 export type Character = Entry<CharacterDoc>;
@@ -153,7 +161,10 @@ export const api = {
   exportSprite: (assetId: string, recipe: Recipe, name: string, dir: string) =>
     call<{ dir: string; files: string[] }>("exportSprite", { assetId, recipe, name, dir }),
   openInAseprite: (characterId: string, assetId: string, recipe: Recipe, name: string) =>
-    call<{ file: string }>("openInAseprite", { characterId, assetId, recipe, name }),
+    call<{ file: string; savedAt: number }>("openInAseprite", { characterId, assetId, recipe, name }),
+  keepFrames: (name: string, pngBase64: string) => call<Asset>("keepFrames", { name, pngBase64 }),
+  openAnimations: (path: string) => call<IncomingClip[]>("openAnimations", { path }),
+  savedAt: (path: string) => call<number>("savedAt", { path }),
   setting: (key: "mode" | "activeTheme", value: string | null) => call<null>("setSetting", { key, value }),
   aseprite: () => call<AsepriteStatus>("aseprite"),
   aiAccount: () => call<Account>("aiAccount"),
@@ -208,6 +219,7 @@ export const THEME_FILE = "cdtheme";
 
 /** Returns paths the native side can read. */
 export const pickMedia = () => pickFiles("Pictures and video", MEDIA);
+export const pickAnimations = () => pickFiles("Animations", ["aseprite", "ase", "json", "gif"]);
 export const pickThemes = () => pickFiles("Themes", [THEME_FILE, "zip"]);
 
 async function pickFiles(name: string, extensions: string[]): Promise<string[]> {

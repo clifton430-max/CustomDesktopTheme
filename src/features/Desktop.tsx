@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { skinVars } from "../design/skin";
 import { api, desktop, type Asset, type Character, type Motion, type Theme } from "../lib/api";
-import { SpritePlayer, useSprite } from "../stage/SpritePlayer";
+import { clipTime, SpritePlayer, useSprite } from "../stage/SpritePlayer";
 import { Backdrop } from "../layers/Backdrop";
 import { normalizeCharacter, normalizeTheme } from "../lib/normalize";
 import { Bubble, Field, Placed, placedWidgets, speechOf, useThemeSkin, WidgetView } from "../widgets/WidgetView";
@@ -219,7 +219,7 @@ function Roamer({ character, options, speech, speechScale }: { character: Charac
       if (h.moved) { enter("rest", rest, 8000); save(); return; }
       const index = find("poke", "jump", "dance");
       const c = clips[index];
-      enter("react", index, c ? (c.frames / c.fps) * 1000 : 0);
+      enter("react", index, c ? clipTime(c) : 0);
     };
     const save = () => {
       if (at.current) localStorage.setItem(PLACE, JSON.stringify({ x: at.current.x / innerWidth, y: at.current.y / innerHeight, side: options.side }));
