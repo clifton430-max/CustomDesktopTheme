@@ -44,12 +44,12 @@ Closing the studio leaves the theme running; the eyes in the menu bar bring the 
 | Dashboard | Live theme preview, recent themes, characters, uploads | |
 | Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | Icon generation, more than one variation at a time |
 | Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, PNG/JSON/GIF/`.aseprite` export, open in Aseprite | Frame editing, importing Aseprite edits |
-| Library | Search, rename, duplicate, delete, collections, preview | Import and export of theme archives |
+| Library | Search, rename, duplicate, delete, collections, preview, save a theme as one file and open it elsewhere ([format](docs/THEME_FORMAT.md)) | |
 | Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, restore on launch, menu bar item, open at login | Per-screen themes and widgets |
 | Desktop on Windows | | Everything (`src-tauri/src/desktop/` has the seam) |
-| Theme Editor | | Layers, drag and resize, undo/redo |
+| Theme Editor | Picture, text, shape and effect layers with depth; drag, resize, turn, reorder, hide, lock; wallpaper adjustments; layers drawn by ChatGPT; undo and redo | Grouping, selecting several layers |
 | Widget Studio | Clock, calendar, weather, music, to-do, countdown, system, speech, note; drag to arrange, undo and redo, full styling, lines written by ChatGPT | Album art, picture widget |
 
-GIF wallpapers show their first frame. Video playback depends on the formats the operating system supports.
+GIF wallpapers show their first frame; GIFs added as layers move. Falling petals and other effects keep the processor working while they show, around 15 to 20% of one core. Video playback depends on the formats the operating system supports.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.

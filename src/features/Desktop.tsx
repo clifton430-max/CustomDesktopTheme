@@ -3,11 +3,11 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { skinVars } from "../design/skin";
 import { api, desktop, type Asset, type Character, type Motion, type Theme } from "../lib/api";
 import { SpritePlayer, useSprite } from "../stage/SpritePlayer";
-import { Stage } from "../stage/Stage";
-import { fileUrl } from "../lib/api";
+import { Backdrop } from "../layers/Backdrop";
+import { normalizeCharacter, normalizeTheme } from "../lib/normalize";
 import { Bubble, Field, Placed, placedWidgets, speechOf, useThemeSkin, WidgetView } from "../widgets/WidgetView";
 
-interface Scene { theme: Theme; wallpaper: Asset | null; palette: Asset | null; character: Character | null }
+interface Scene { theme: Theme; assets: Asset[]; palette: Asset | null; character: Character | null }
 
 /** The theme on the desktop, reloaded whenever it's edited in the studio. */
 function useDesktopTheme(): Scene | null {
@@ -15,12 +15,13 @@ function useDesktopTheme(): Scene | null {
   useEffect(() => {
     const refresh = async () => {
       const [{ themeId }, data] = await Promise.all([desktop.state(), api.load()]);
-      const theme = data.themes.find((t) => t.id === themeId);
+      const found = data.themes.find((t) => t.id === themeId);
+      const theme = found && { ...found, doc: normalizeTheme(found.doc) };
+      const character = data.characters.find((c) => c.id === theme?.doc.companion?.characterId);
       set(theme ? {
-        theme,
-        wallpaper: data.assets.find((a) => a.id === theme.doc.wallpaperId) ?? null,
+        theme, assets: data.assets,
         palette: data.assets.find((a) => a.id === theme.doc.paletteId) ?? null,
-        character: data.characters.find((c) => c.id === theme.doc.companion?.characterId) ?? null,
+        character: character ? { ...character, doc: normalizeCharacter(character.doc) } : null,
       } : null);
     };
     void refresh().catch(console.error);
@@ -33,13 +34,16 @@ export function DesktopWallpaper() {
   const scene = useDesktopTheme();
   // The window is behind the icons and never gets mouse events, so replay the real cursor.
   useEffect(() => desktop.onCursor((x, y) => dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y }))), []);
-  if (!scene?.wallpaper) return null;
-  return <Stage src={fileUrl(scene.wallpaper.file)} video={scene.wallpaper.kind === "video"} scene={scene.theme.doc.scene} />;
+  return scene && <Wallpaper scene={scene} />;
+}
+
+function Wallpaper({ scene }: { scene: Scene }) {
+  return <Backdrop theme={scene.theme} assets={scene.assets} skin={useThemeSkin(scene.theme, scene.palette)} />;
 }
 
 export function DesktopCompanion() {
   const scene = useDesktopTheme();
-  if (!scene?.character || !scene.theme.doc.companion) return null;
+  if (!scene?.character || !scene.theme.doc.companion || scene.theme.doc.companion.hidden) return null;
   return <Roamer key={scene.character.id} character={scene.character} options={scene.theme.doc.companion} speechScale={speechOf(scene.theme)?.scale ?? 1} speech={<Speech theme={scene.theme} palette={scene.palette} />} />;
 }
 

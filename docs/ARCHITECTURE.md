@@ -6,6 +6,7 @@ src/                    React UI
   store.ts              app state, autosave, uploads
   design/skin.ts        picture measurements -> colors, lettering, corners
   stage/                live wallpaper (WebGL) and sprite playback; no studio knowledge
+  layers/               the backdrop: wallpaper adjustments, layers, effects and their camera motion
   widgets/              widget kinds, their live data and how they look; used by studio and desktop
   features/             one file per screen
 src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
@@ -13,6 +14,7 @@ src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
   ai/                   Provider trait, the ChatGPT provider (codex.rs), the pipeline (theme.rs)
   desktop/              wallpaper and companion windows; macos.rs holds the system calls
   store.rs              SQLite
+  archive.rs            saving and opening theme files
   live.rs               weather, music, system load and to-dos for widgets
   media.rs              uploads and previews
   analysis.rs, color.rs palette and light, in OKLab
@@ -44,6 +46,12 @@ src-tauri/examples/bridge.rs   development only
 **Widget positions are fractions of the free space.** 0 is flush with the left or top, 1 with the right or bottom, so a layout fits any screen and nothing can land outside it.
 
 **To-dos belong to the person, not the theme.** They are stored once and changed one at a time in `live.rs`, so ticking a task on the desktop can't overwrite edits made in the studio.
+
+**Stored documents are never trusted.** `normalize.ts` turns anything into a complete, valid theme when it loads, in the studio and in the desktop windows. One bad value must not stop the library from opening.
+
+**Layers follow the wallpaper's camera.** `Stage.tsx` exports where the camera looks and how far that slides the picture, and `Backdrop.tsx` moves each layer by that amount times its depth. If the camera changes, change it there so both stay together.
+
+**The canvas is a true-size screen, scaled down.** Theme Editor and Widget Studio share `ScreenCanvas.tsx`, which draws with the same components as the desktop.
 
 ## Where the next stages attach
 

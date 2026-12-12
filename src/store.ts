@@ -1,11 +1,13 @@
 import { create } from "zustand";
 import {
-  api, captureStill, fileUrl,
+  api, captureStill, fileUrl, pickSave, reveal, THEME_FILE,
   type Asset, type Character, type CharacterDoc, type Entry, type Motion, type Recipe, type Shelf, type Theme, type ThemeDoc,
 } from "./lib/api";
 import type { Mode } from "./design/skin";
+import { pictureLayer } from "./layers/model";
+import { normalizeCharacter, normalizeTheme } from "./lib/normalize";
 
-export type View = "home" | "creator" | "character" | "widgets" | "library" | "settings";
+export type View = "home" | "creator" | "character" | "widgets" | "editor" | "library" | "settings";
 export interface Toast { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }
 
 interface State {
@@ -55,6 +57,8 @@ export async function load() {
   set({ failed: null });
   try {
     const { settings, ...data } = await api.load();
+    data.themes = data.themes.map((t) => ({ ...t, doc: normalizeTheme(t.doc) }));
+    data.characters = data.characters.map((c) => ({ ...c, doc: normalizeCharacter(c.doc) }));
     const activeId = data.themes.some((t) => t.id === settings.activeTheme) ? settings.activeTheme : data.themes[0]?.id ?? null;
     set({ ...data, activeId, characterId: data.characters[0]?.id ?? null, mode: (settings.mode as Mode) ?? "picture", ready: true });
   } catch (e) {
@@ -78,8 +82,8 @@ async function flush(shelf: Shelf, id: string) {
   if (!timers.size) set({ saving: false });
 }
 
-export function flushAll() {
-  for (const id of [...timers.keys()]) void flush(get().themes.some((t) => t.id === id) ? "themes" : "characters", id);
+export async function flushAll() {
+  await Promise.all([...timers.keys()].map((id) => flush(get().themes.some((t) => t.id === id) ? "themes" : "characters", id)));
 }
 
 function edit(shelf: Shelf, id: string, change: { name?: string; doc?: object }) {
@@ -144,7 +148,7 @@ export async function importPaths(paths: string[]): Promise<Asset[]> {
 }
 
 export async function deleteAsset(id: string) {
-  flushAll();
+  await flushAll();
   if ((await attempt(async () => { await api.deleteAsset(id); return true; })) !== null) {
     set((s) => ({ assets: s.assets.filter((a) => a.id !== id) }));
   }
@@ -207,13 +211,43 @@ export async function addCharacter(asset: Asset, name: string, source: "picture"
 export const keepAsset = (asset: Asset) => set((s) => ({ assets: [asset, ...s.assets.filter((a) => a.id !== asset.id)] }));
 export const openCharacter = (id: string) => set({ characterId: id, view: "character" });
 
+/** Opens theme files, showing the last one. */
+export async function importThemes(paths: string[]) {
+  let last: Theme | null = null;
+  for (const [i, path] of paths.entries()) {
+    set({ importing: { done: i, total: paths.length, name: path.split(/[\\/]/).pop() ?? path } });
+    await attempt(async () => {
+      const r = await api.importTheme(path);
+      const theme: Theme = { ...r.theme, doc: normalizeTheme(r.theme.doc) };
+      const characters = r.characters.map((c) => ({ ...c, doc: normalizeCharacter(c.doc) }));
+      set((s) => ({ themes: [theme, ...s.themes], characters: [...characters, ...s.characters], assets: [...r.assets, ...s.assets] }));
+      last = theme;
+    });
+  }
+  set({ importing: null });
+  if (last) { activate((last as Theme).id); go("home"); say(`Added ${(last as Theme).name}`); }
+}
+
+export async function exportTheme(theme: Theme) {
+  const path = await pickSave("Save the theme", nameFrom(theme.name, "Theme").replace(/[\\/:*?"<>|]/g, " "));
+  if (!path) return;
+  await flushAll();
+  if ((await attempt(async () => { await api.exportTheme(theme.id, path); return true; })) !== null) {
+    say("Theme saved", { action: { label: "Show file", run: () => void reveal(path) } });
+  }
+}
+
 /** Uploads land wherever the person is working. */
 export async function receive(paths: string[]) {
+  const themes = paths.filter((p) => p.toLowerCase().endsWith(`.${THEME_FILE}`));
+  if (themes.length) { if (!get().importing) await importThemes(themes); return; }
   if (!paths.length || get().importing) return;
   const startedIn = get().view, theme = activeTheme(get());
   const assets = await importPaths(paths);
   if (!assets.length) return;
-  if (startedIn === "character") await createCharacter(assets[0]);
+  const current = activeTheme(get());
+  if (startedIn === "editor" && current) editTheme(current.id, { layers: [...(current.doc.layers ?? []), ...assets.map(pictureLayer)] });
+  else if (startedIn === "character") await createCharacter(assets[0]);
   else if (startedIn === "creator" && theme) addReferences(activeTheme(get()) ?? theme, assets);
   else await createTheme(assets);
 }

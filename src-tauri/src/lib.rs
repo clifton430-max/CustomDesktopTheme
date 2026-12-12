@@ -4,6 +4,7 @@
 pub mod ai;
 pub mod analysis;
 pub mod api;
+pub mod archive;
 pub mod aseprite;
 pub mod color;
 pub mod desktop;

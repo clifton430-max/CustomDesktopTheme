@@ -69,12 +69,12 @@ export function Placed({ widget: w, children, ...rest }: { widget: Widget; child
 /** The part of a screen widgets may use. */
 export function Field({ skin, top = 0, floor = 0, children, ...rest }: { skin: Skin; top?: number; floor?: number; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div {...rest} className="absolute" style={{ ...skinVars(skin), inset: `${top + EDGE}px ${EDGE}px ${floor + EDGE}px` } as CSSProperties}>{children}</div>
+    <div {...rest} className={`absolute ${rest.className ?? ""}`} style={{ ...skinVars(skin), inset: `${top + EDGE}px ${EDGE}px ${floor + EDGE}px` } as CSSProperties}>{children}</div>
   );
 }
 
 /** Speech belongs to the companion when the theme has one. */
 export function speechOf(theme: Theme): (Widget & { kind: "dialogue" }) | null {
-  return theme.doc.companion ? (theme.doc.widgets?.find((w) => w.kind === "dialogue") as never) ?? null : null;
+  return theme.doc.companion && !theme.doc.companion.hidden ? (theme.doc.widgets?.find((w) => w.kind === "dialogue" && !w.hidden) as never) ?? null : null;
 }
-export const placedWidgets = (theme: Theme) => (theme.doc.widgets ?? []).filter((w) => !(w.kind === "dialogue" && theme.doc.companion));
+export const placedWidgets = (theme: Theme) => (theme.doc.widgets ?? []).filter((w) => !w.hidden && !(w.kind === "dialogue" && theme.doc.companion));

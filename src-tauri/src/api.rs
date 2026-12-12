@@ -2,7 +2,7 @@
 
 use crate::{
     ai::{self, codex::Codex, theme::{Job, Order}, Provider},
-    aseprite,
+    archive, aseprite,
     live::{self, Control, Live, TodoChange},
     media,
     sprite::{self, Recipe},
@@ -31,6 +31,8 @@ pub enum Request {
     DeleteAsset { asset_id: String },
     SaveRecord { shelf: Shelf, id: Option<String>, name: String, doc: Value },
     DeleteRecord { shelf: Shelf, id: String },
+    ExportTheme { id: String, path: PathBuf },
+    ImportTheme { path: PathBuf },
     RenderSprite { asset_id: String, recipe: Recipe },
     ExportSprite { asset_id: String, recipe: Recipe, name: String, dir: PathBuf },
     OpenInAseprite { asset_id: String, recipe: Recipe, name: String, character_id: String },
@@ -123,6 +125,11 @@ impl Studio {
                 self.store.delete(shelf, &id)?;
                 Value::Null
             }
+            Request::ExportTheme { id, path } => {
+                archive::export(&self.store, &id, &path)?;
+                Value::Null
+            }
+            Request::ImportTheme { path } => archive::import(&self.store, &self.root.join("assets"), &path)?,
             Request::RenderSprite { asset_id, recipe } => {
                 let r = self.render(&asset_id, &recipe)?;
                 let (sheet, _) = sprite::export::sheet(&r);
@@ -199,7 +206,7 @@ impl Studio {
         if slot.as_ref().is_some_and(|j| !j.read().done) {
             bail!("Another theme is still being made");
         }
-        if order.references.is_empty() && order.brief.trim().is_empty() && order.find_eyes.is_none() {
+        if order.references.is_empty() && order.brief.trim().is_empty() && order.find_eyes.is_none() && order.draw_layer.is_none() {
             bail!("Add a picture or describe the theme first");
         }
         let job = Job::new(&order);

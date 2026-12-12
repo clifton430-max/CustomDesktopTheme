@@ -31,6 +31,7 @@ tauri-plugin-autostart = "2.7.0"
 tauri-plugin-single-instance = "2.5.5"
 ureq = { version = "3.6.0", features = ["json"] }
 sysinfo = { version = "0.38.4", default-features = false, features = ["system", "disk"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

@@ -1,6 +1,7 @@
 /** Follows theme generation and puts finished parts into the theme as they arrive. */
 import { create } from "zustand";
-import { api, type Account, type Generation, type Theme, type ThemeDoc } from "./lib/api";
+import { api, type Account, type Generation, type Layer, type Theme, type ThemeDoc } from "./lib/api";
+import { pictureLayer } from "./layers/model";
 import { addCharacter, attempt, editTheme, keepAsset, rename, say, useStudio } from "./store";
 
 interface AiState { account: Account | null; checking: boolean; waiting: boolean; job: Generation | null; startedAt: number }
@@ -46,13 +47,19 @@ export function createWithAi(theme: Theme) {
   const made = theme.doc.generated ?? [];
   return start({
     themeId: theme.id, brief: theme.doc.prompt, references: theme.doc.references.filter((r) => !made.includes(r)),
-    wallpaper: theme.doc.include.includes("wallpaper"), character: theme.doc.include.includes("companion"), shape: shape(), findEyes: null,
+    wallpaper: theme.doc.include.includes("wallpaper"), character: theme.doc.include.includes("companion"), shape: shape(), findEyes: null, drawLayer: null,
   });
 }
 
 export function findEyes(theme: Theme) {
   if (!theme.doc.wallpaperId) return;
-  return start({ themeId: theme.id, brief: "", references: [], wallpaper: false, character: false, shape: "", findEyes: theme.doc.wallpaperId });
+  return start({ themeId: theme.id, brief: "", references: [], wallpaper: false, character: false, shape: "", findEyes: theme.doc.wallpaperId, drawLayer: null });
+}
+
+/** One see-through picture that matches the wallpaper, added as a layer. */
+export function drawLayer(theme: Theme, what: string) {
+  const references = theme.doc.wallpaperId ? [theme.doc.wallpaperId] : theme.doc.references.slice(0, 1);
+  return start({ themeId: theme.id, brief: "", references, wallpaper: false, character: false, shape: "", findEyes: null, drawLayer: what });
 }
 
 const applied = new Set<string>();
@@ -76,6 +83,11 @@ async function apply(job: Generation) {
     const target = job.wallpaper?.id ?? t?.doc.wallpaperId;
     if (t && target === t.doc.wallpaperId && (job.eyes.length || job.wallpaper)) editTheme(t.id, { scene: { ...t.doc.scene, eyes: job.eyes } });
     if (!job.wallpaper && !job.eyes.length) say("No open eyes found in this picture");
+  }
+  if (job.layer && once("layer")) {
+    keepAsset(job.layer);
+    const t = theme();
+    if (t) editTheme(t.id, { layers: [...(t.doc.layers ?? []), { ...pictureLayer(job.layer), size: 0.22 } as Layer] });
   }
   if (job.character && once("character")) {
     keepAsset(job.character);

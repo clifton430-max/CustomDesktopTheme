@@ -23,6 +23,9 @@ pub struct Order {
     pub shape: String,
     /// Only look for eyes in this existing upload.
     pub find_eyes: Option<String>,
+    /// Only draw one see-through picture, described here, to match the first reference.
+    #[serde(default)]
+    pub draw_layer: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
@@ -32,6 +35,7 @@ pub enum Step {
     Wallpaper,
     Eyes,
     Character,
+    Layer,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -56,6 +60,7 @@ pub struct Progress {
     /// `None` until looked for; empty when there are none.
     pub eyes: Option<Vec<Eye>>,
     pub character: Option<media::Asset>,
+    pub layer: Option<media::Asset>,
 }
 
 #[derive(Clone)]
@@ -68,6 +73,8 @@ impl Job {
     pub fn new(order: &Order) -> Self {
         let steps = if order.find_eyes.is_some() {
             vec![Step::Eyes]
+        } else if order.draw_layer.is_some() {
+            vec![Step::Layer]
         } else {
             [(Step::Study, true), (Step::Wallpaper, order.wallpaper), (Step::Eyes, order.wallpaper), (Step::Character, order.character)]
                 .into_iter().filter(|s| s.1).map(|s| s.0).collect()
@@ -77,7 +84,7 @@ impl Job {
             progress: Arc::new(Mutex::new(Progress {
                 id: uuid::Uuid::new_v4().to_string(),
                 theme_id: order.theme_id.clone(),
-                steps, current: 0, done: false, error: None, name: None, wallpaper: None, eyes: None, character: None,
+                steps, current: 0, done: false, error: None, name: None, wallpaper: None, eyes: None, character: None, layer: None,
             })),
         }
     }
@@ -105,6 +112,23 @@ pub fn run(session: &mut dyn Session, store: &Store, library: &Path, order: &Ord
         job.enter(Step::Eyes);
         let eyes = find_eyes(session, &viewable(&store.asset(id)?))?;
         job.update(|p| p.eyes = Some(eyes));
+        return Ok(());
+    }
+
+    if let Some(what) = &order.draw_layer {
+        job.enter(Step::Layer);
+        let pictures: Vec<PathBuf> = order.references.first().map(|id| store.asset(id)).transpose()?.iter().map(viewable).collect();
+        let file = session.draw(&format!(
+            "One separate piece of artwork on a genuinely transparent background, to be layered over the attached desktop wallpaper: {}\n\
+             Match the wallpaper's line work, shading, palette and light. Show the whole piece with a small empty margin. \
+             No background, floor, shadow on the ground, frame, text or watermark.", what.trim()), &pictures)?;
+        if !media::decode(&file)?.to_rgba8().pixels().any(|p| p[3] < 16) {
+            anyhow::bail!("The picture came back with a solid background. Try again, or describe a single object");
+        }
+        let name: String = what.trim().chars().take(40).collect();
+        let asset = media::import(library, &file, Some(&format!("{name}.png")))?;
+        store.save_asset(&asset)?;
+        job.update(|p| p.layer = Some(asset));
         return Ok(());
     }
 
@@ -244,7 +268,7 @@ mod tests {
         RgbaImage::from_pixel(9, 9, Rgba([9, 9, 9, 255])).save(&src).unwrap();
         let a = media::import(dir.path(), &src, None).unwrap();
         store.save_asset(&a).unwrap();
-        let order = Order { theme_id: "t".into(), brief: "".into(), references: vec![a.id], wallpaper: true, character: true, shape: "16:10".into(), find_eyes: None };
+        let order = Order { theme_id: "t".into(), brief: "".into(), references: vec![a.id], wallpaper: true, character: true, shape: "16:10".into(), find_eyes: None, draw_layer: None };
         let job = Job::new(&order);
         let r = run(&mut Fake { dir: dir.path().into(), fail_character }, &store, dir.path(), &order, &job);
         (r, job.read())

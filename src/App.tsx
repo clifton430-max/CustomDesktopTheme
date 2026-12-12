@@ -8,17 +8,18 @@ import { Creator } from "./features/Creator";
 import { Home } from "./features/Home";
 import { Library } from "./features/Library";
 import { Settings } from "./features/Settings";
+import { ThemeEditor } from "./features/ThemeEditor";
 import { WidgetStudio } from "./features/WidgetStudio";
 import { native, onFileDrop, pickMedia } from "./lib/api";
 import { activeTheme, assetById, attempt, dismiss, flushAll, go, load, receive, useStudio, type View } from "./store";
 
-const NAV: { view?: View; label: string }[] = [
+const NAV: { view: View; label: string }[] = [
   { view: "home", label: "Dashboard" },
   { view: "creator", label: "Theme Creator" },
   { view: "character", label: "Character Studio" },
   { view: "widgets", label: "Widget Studio" },
+  { view: "editor", label: "Theme Editor" },
   { view: "library", label: "Library" },
-  { label: "Theme Editor" },
 ];
 const mac = navigator.platform.startsWith("Mac");
 export const pickAndReceive = () => attempt(async () => receive(await pickMedia()));
@@ -43,26 +44,25 @@ export function App() {
       if (e.key === "o") { e.preventDefault(); void pickAndReceive(); }
     };
     addEventListener("keydown", keys);
-    addEventListener("blur", flushAll);
-    addEventListener("pagehide", flushAll);
-    return () => { removeEventListener("keydown", keys); removeEventListener("blur", flushAll); removeEventListener("pagehide", flushAll); };
+    const save = () => void flushAll();
+    addEventListener("blur", save);
+    addEventListener("pagehide", save);
+    return () => { removeEventListener("keydown", keys); removeEventListener("blur", save); removeEventListener("pagehide", save); };
   }, []);
 
-  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, library: Library, settings: Settings }[view];
+  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, editor: ThemeEditor, library: Library, settings: Settings }[view];
   const dropText = view === "character" ? "Drop to start a new character"
-    : view === "creator" && theme ? `Drop to add to ${theme.name}` : "Drop to start a new theme";
+    : view === "creator" && theme ? `Drop to add to ${theme.name}` : view === "editor" && theme ? "Drop to add a layer" : "Drop to start a new theme";
 
   return (
     <div className="relative flex h-full flex-col">
       <header data-tauri-drag-region className={`z-20 flex h-12 shrink-0 items-center gap-1 pr-3 ${native && mac ? "pl-22" : "pl-4"} ${view === "home" ? "absolute inset-x-0 bg-ground/85" : "relative border-b border-line/60 bg-ground"}`}>
         <nav className="flex items-center gap-0.5">
-          {NAV.map(({ view: v, label }, i) => v ? (
+          {NAV.map(({ view: v, label }, i) => (
             <button key={label} onClick={() => go(v)} aria-current={view === v ? "page" : undefined} title={`${mac ? "⌘" : "Ctrl+"}${i + 1}`}
               className={`h-8 rounded-ui px-3 transition-colors ${view === v ? "bg-raised text-ink" : "text-muted hover:text-ink"}`}>
               {label}
             </button>
-          ) : (
-            <span key={label} title="Not built yet" aria-disabled className="px-3 text-muted opacity-50">{label}</span>
           ))}
         </nav>
         <div data-tauri-drag-region className="flex-1 self-stretch" />

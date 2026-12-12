@@ -1,9 +1,9 @@
-import { Copy, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { Copy, DownloadSimple, Export, MagnifyingGlass, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { useState } from "react";
 import { pickAndReceive } from "../App";
 import { Button, Confirm, EditableName, IconButton } from "../design/ui";
-import { fileUrl, type Theme } from "../lib/api";
-import { activate, assetById, duplicate, editTheme, go, remove, rename, useStudio } from "../store";
+import { fileUrl, pickThemes, type Theme } from "../lib/api";
+import { activate, assetById, attempt, duplicate, editTheme, exportTheme, go, importThemes, remove, rename, useStudio } from "../store";
 
 export function Library() {
   const { themes, assets, activeId } = useStudio();
@@ -25,6 +25,7 @@ export function Library() {
           <MagnifyingGlass size={17} className="absolute top-2.5 left-3 text-muted" />
           <input type="search" aria-label="Search themes" placeholder="Search themes" value={query} onChange={(e) => setQuery(e.target.value)} className="h-9 w-64 rounded-ui border border-line bg-panel pr-3 pl-9 placeholder:text-muted" />
         </label>
+        <Button icon={<DownloadSimple size={18} />} onClick={() => void attempt(async () => importThemes(await pickThemes()))}>Import theme</Button>
         <Button look="primary" icon={<Plus size={18} weight="bold" />} onClick={() => { go("home"); void pickAndReceive(); }}>New theme</Button>
       </div>
       {collections.length > 0 && (
@@ -48,6 +49,7 @@ export function Library() {
                 <EditableName value={t.name} onChange={(n) => rename("themes", t.id, n)} className="-ml-1 px-1 py-0.5 text-xl" />
                 <IconButton label={`Edit ${t.name}`} onClick={() => { activate(t.id); go("creator"); }}><PencilSimple size={17} /></IconButton>
                 <IconButton label={`Duplicate ${t.name}`} onClick={() => void duplicate("themes", t.id)}><Copy size={17} /></IconButton>
+                <IconButton label={`Save ${t.name} as a file`} onClick={() => void exportTheme(t)}><Export size={17} /></IconButton>
                 <IconButton label={`Delete ${t.name}`} onClick={() => setDoomed(t)}><Trash size={17} /></IconButton>
               </div>
               <input key={t.doc.collection} aria-label={`Collection for ${t.name}`} placeholder="Add to a collection" defaultValue={t.doc.collection} list="collections" maxLength={40}

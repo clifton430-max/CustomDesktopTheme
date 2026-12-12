@@ -71,15 +71,27 @@ function compile(gl: WebGL2RenderingContext) {
   return program;
 }
 
+/** Where the camera looks for a cursor position, -1..1 each way. Layers use this too, to move together. */
+export function aimAt(x: number, y: number): { x: number; y: number } {
+  const n = (v: number, max: number) => { const k = Math.max(-1, Math.min(1, (v / max) * 2 - 1)); return Math.sign(k) * Math.abs(k) ** 1.4; };
+  return { x: n(x, innerWidth), y: n(y, innerHeight) };
+}
+export const CAMERA_EASE = 5;
+/** How far the wallpaper slides at full turn, as a fraction of the screen's width. */
+export const CAMERA_SLIDE = (FOCAL * Math.tan(TURN)) / 2;
+
 export interface Scene { camera: number; reach: number; eyes: Eye[] }
 
-export function Stage({ src, video, scene, className = "" }: { src: string; video: boolean; scene: Scene; className?: string }) {
+/** `frozen` holds the camera and eyes straight ahead, for editing. */
+export function Stage({ src, video, scene, frozen = false, className = "" }: { src: string; video: boolean; scene: Scene; frozen?: boolean; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef(scene);
   const wake = useRef(() => {});
   const [flat, setFlat] = useState(false); // fall back to a plain picture without WebGL
+  const hold = useRef(frozen);
   live.current = scene;
-  useEffect(() => wake.current(), [scene]);
+  hold.current = frozen;
+  useEffect(() => wake.current(), [scene, frozen]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -137,15 +149,15 @@ export function Stage({ src, video, scene, className = "" }: { src: string; vide
 
       const dt = Math.min((time - last) / 1000 || 0.016, 0.05);
       last = time;
-      const ease = 1 - Math.exp(-dt * 5), quick = 1 - Math.exp(-dt * 12);
+      const ease = 1 - Math.exp(-dt * CAMERA_EASE), quick = 1 - Math.exp(-dt * 12);
       let moving = 0;
-      for (const k of ["x", "y"] as const) { const d = (aim[k] - cam[k]) * ease; cam[k] += d; moving += Math.abs(d); }
+      for (const k of ["x", "y"] as const) { const d = ((hold.current ? 0 : aim[k]) - cam[k]) * ease; cam[k] += d; moving += Math.abs(d); }
 
       const ra = w / h, ia = size[0] / size[1];
       const cover = ra > ia ? [1, ia / ra] : [ra / ia, 1];
       eyes.forEach((e, i) => {
         let gx = 0, gy = 0;
-        if (pointer && !still.matches) {
+        if (pointer && !still.matches && !hold.current) {
           const sx = box.left + (((e.x - 0.5) / cover[0]) * zoom - cam.x * amount * TURN * FOCAL * 0.5 + 0.5) * box.width;
           const sy = box.top + (((e.y - 0.5) / cover[1]) * zoom - cam.y * amount * TURN * FOCAL * 0.5 * ra + 0.5) * box.height;
           const dx = pointer.x - sx, dy = pointer.y - sy, len = Math.hypot(dx, dy) || 1;
@@ -181,8 +193,7 @@ export function Stage({ src, video, scene, className = "" }: { src: string; vide
 
     const move = (e: PointerEvent) => {
       pointer = { x: e.clientX, y: e.clientY };
-      const n = (v: number, max: number) => { const k = Math.max(-1, Math.min(1, (v / max) * 2 - 1)); return Math.sign(k) * Math.abs(k) ** 1.4; };
-      aim.x = n(e.clientX, innerWidth); aim.y = n(e.clientY, innerHeight);
+      Object.assign(aim, aimAt(e.clientX, e.clientY));
       start();
     };
     const leave = () => { pointer = null; aim.x = aim.y = 0; start(); };

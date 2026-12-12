@@ -30,16 +30,39 @@ export interface ThemeDoc {
   references: string[];
   wallpaperId: string | null;
   paletteId: string | null;
-  scene: { camera: number; reach: number; eyes: Eye[] };
+  scene: { camera: number; reach: number; eyes: Eye[]; adjust?: Adjust };
   look: { accent: string | null; voice: Voice | null; corners: number };
-  companion: { characterId: string; clip: number; side: "left" | "right"; scale: number; roam?: boolean } | null;
+  companion: { characterId: string; clip: number; side: "left" | "right"; scale: number; roam?: boolean; hidden?: boolean } | null;
   collection: string;
   /** References that were made here rather than uploaded. */
   generated?: string[];
   /** Eyes marked on pictures that aren't the current wallpaper. */
   eyesFor?: Record<string, Eye[]>;
   widgets?: Widget[];
+  layers?: Layer[];
 }
+
+/** Changes to the wallpaper's look that leave the picture itself alone. 1 is unchanged, except where 0 means none. */
+export interface Adjust { brightness: number; contrast: number; saturation: number; blur: number; vignette: number; tint: string | null; tintAmount: number }
+
+/** What each kind of layer remembers. Colors are null when they follow the theme. */
+export interface LayerOptions {
+  picture: { assetId: string; flip: boolean; pixelated: boolean; blend: "normal" | "screen" | "multiply" | "overlay" };
+  text: { text: string; voice: Voice | null; color: string | null; shadow: number };
+  shape: { form: "box" | "ellipse"; ratio: number; fill: string | null; corners: number; outline: number };
+  effect: { effect: "petals" | "snow" | "rain" | "embers" | "fireflies" | "stars"; amount: number; speed: number; color: string | null };
+}
+export type LayerKind = keyof LayerOptions;
+export type LayerMotion = "none" | "float" | "breathe" | "sway";
+export type Layer = { [K in LayerKind]: {
+  id: string; kind: K; name: string; options: LayerOptions[K]; opacity: number; hidden: boolean; locked: boolean; motion: LayerMotion;
+  /** Centre, as fractions of the screen. Effects fill the screen and ignore place, size and turn. */
+  x: number; y: number;
+  /** Width, or letter size for text, as a fraction of the screen's width. */
+  size: number; rotation: number;
+  /** 0 is painted on the wallpaper, 1 is close to the viewer, -1 doesn't move with the camera at all. */
+  depth: number;
+} }[LayerKind];
 
 export interface Place { name: string; region: string; latitude: number; longitude: number }
 /** What each kind of widget remembers. */
@@ -64,16 +87,17 @@ export type Widget = { [K in WidgetKind]: {
   id: string; kind: K; options: WidgetOptions[K]; style: WidgetStyle; scale: number;
   /** 0 is flush with the left or top edge and 1 with the right or bottom, so nothing can end up off screen. */
   x: number; y: number;
+  hidden?: boolean; locked?: boolean;
 } }[WidgetKind];
 export interface Forecast { temperature: number; code: number; day: boolean; days: { day: string; code: number; high: number; low: number }[] }
 export interface Playing { state: "playing" | "paused" | "nothing" | "denied" | "unsupported"; app?: string; title?: string; artist?: string }
 export interface Todo { id: string; text: string; done: boolean }
 export type TodoChange = { do: "add"; text: string } | { do: "toggle"; id: string } | { do: "remove"; id: string } | { do: "clearDone" };
 export interface Account { access: "missing" | "signedOut" | "ready"; plan: string | null; usedPercent: number | null; resetsAt: number | null }
-export type Step = "study" | "wallpaper" | "eyes" | "character";
+export type Step = "study" | "wallpaper" | "eyes" | "character" | "layer";
 export interface Generation {
   id: string; themeId: string; steps: Step[]; current: number; done: boolean; error: string | null;
-  name: string | null; wallpaper: Asset | null; eyes: Eye[] | null; character: Asset | null;
+  name: string | null; wallpaper: Asset | null; eyes: Eye[] | null; character: Asset | null; layer: Asset | null;
 }
 export interface CharacterDoc { schemaVersion: 1; assetId: string; recipe: Recipe }
 export interface Entry<D> { id: string; name: string; created: number; updated: number; doc: D }
@@ -111,6 +135,8 @@ export const api = {
   save: <D,>(shelf: Shelf, id: string | null, name: string, doc: D) =>
     call<Entry<D>>("saveRecord", { shelf, id, name, doc }),
   remove: (shelf: Shelf, id: string) => call<null>("deleteRecord", { shelf, id }),
+  exportTheme: (id: string, path: string) => call<null>("exportTheme", { id, path }),
+  importTheme: (path: string) => call<{ theme: Theme; characters: Character[]; assets: Asset[] }>("importTheme", { path }),
   render: (assetId: string, recipe: Recipe) => call<Sprite>("renderSprite", { assetId, recipe }),
   exportSprite: (assetId: string, recipe: Recipe, name: string, dir: string) =>
     call<{ dir: string; files: string[] }>("exportSprite", { assetId, recipe, name, dir }),
@@ -121,7 +147,7 @@ export const api = {
   aiAccount: () => call<Account>("aiAccount"),
   aiSignIn: () => call<string>("aiSignIn"),
   generate: (order: {
-    themeId: string; brief: string; references: string[]; wallpaper: boolean; character: boolean; shape: string; findEyes: string | null;
+    themeId: string; brief: string; references: string[]; wallpaper: boolean; character: boolean; shape: string; findEyes: string | null; drawLayer: string | null;
   }) => call<Generation>("generate", { order }),
   generation: () => call<Generation | null>("generation"),
   stopGeneration: () => call<null>("stopGeneration"),
@@ -166,15 +192,20 @@ export function fileUrl(path: string): string {
 
 const MEDIA = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "mp4", "mov", "m4v", "webm"];
 
+export const THEME_FILE = "cdtheme";
+
 /** Returns paths the native side can read. */
-export async function pickMedia(): Promise<string[]> {
+export const pickMedia = () => pickFiles("Pictures and video", MEDIA);
+export const pickThemes = () => pickFiles("Themes", [THEME_FILE, "zip"]);
+
+async function pickFiles(name: string, extensions: string[]): Promise<string[]> {
   if (native) {
     const { open } = await import("@tauri-apps/plugin-dialog");
-    return (await open({ multiple: true, filters: [{ name: "Pictures and video", extensions: MEDIA }] })) ?? [];
+    return (await open({ multiple: true, filters: [{ name, extensions }] })) ?? [];
   }
   const files = await new Promise<File[]>((done) => {
     const input = Object.assign(document.createElement("input"), {
-      type: "file", multiple: true, accept: MEDIA.map((e) => `.${e}`).join(),
+      type: "file", multiple: true, accept: extensions.map((e) => `.${e}`).join(),
     });
     input.onchange = () => done([...(input.files ?? [])]);
     input.oncancel = () => done([]);
@@ -192,6 +223,12 @@ export async function pickPath(title: string, directory: boolean): Promise<strin
   if (!native) return window.prompt(title);
   const { open } = await import("@tauri-apps/plugin-dialog");
   return open({ title, directory, multiple: false });
+}
+
+export async function pickSave(title: string, name: string): Promise<string | null> {
+  if (!native) return window.prompt(title);
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  return save({ title, defaultPath: `${name}.${THEME_FILE}`, filters: [{ name: "Theme", extensions: [THEME_FILE] }] });
 }
 
 export async function reveal(path: string) {

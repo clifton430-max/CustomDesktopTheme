@@ -172,7 +172,7 @@ function Panel({ theme }: { theme: Theme }) {
   );
 }
 
-const STEPS: Record<Step, string> = { study: "Studying your pictures", wallpaper: "Painting the wallpaper", eyes: "Finding the eyes", character: "Drawing the character" };
+export const STEPS: Record<Step, string> = { study: "Studying your pictures", wallpaper: "Painting the wallpaper", eyes: "Finding the eyes", character: "Drawing the character", layer: "Drawing the layer" };
 
 function Make({ theme }: { theme: Theme }) {
   const { account, checking, waiting, job, startedAt } = useAi();
@@ -234,7 +234,7 @@ function Picker({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
-function Accents({ analysis, value, onChange }: { analysis: Analysis; value: string | null; onChange: (hex: string) => void }) {
+export function Accents({ analysis, value, onChange }: { analysis: Analysis; value: string | null; onChange: (hex: string) => void }) {
   const current = value ?? bestAccent(analysis);
   const custom = value && !analysis.swatches.some((s) => s.hex === value);
   return (

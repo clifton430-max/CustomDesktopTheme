@@ -11,5 +11,5 @@ export function DesktopButton({ theme }: { theme: Theme }) {
   const on = state.themeId === theme.id;
   return on
     ? <Button icon={<DesktopIcon size={18} />} onClick={() => void attempt(desktop.hide)}>Take off desktop</Button>
-    : <Button look="primary" icon={<DesktopIcon size={18} />} disabled={!theme.doc.wallpaperId} onClick={() => { flushAll(); void attempt(() => desktop.show(theme.id)); }}>Put on desktop</Button>;
+    : <Button look="primary" icon={<DesktopIcon size={18} />} disabled={!theme.doc.wallpaperId} onClick={() => void flushAll().then(() => attempt(() => desktop.show(theme.id)))}>Put on desktop</Button>;
 }
