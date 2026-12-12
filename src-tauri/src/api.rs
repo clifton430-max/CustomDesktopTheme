@@ -2,7 +2,7 @@
 
 use crate::{
     ai::{self, codex::Codex, theme::{Job, Order}, Provider},
-    archive, aseprite,
+    archive, aseprite, icons,
     live::{self, Control, Live, TodoChange},
     media,
     sprite::{self, Recipe},
@@ -33,6 +33,13 @@ pub enum Request {
     DeleteRecord { shelf: Shelf, id: String },
     ExportTheme { id: String, path: PathBuf },
     ImportTheme { path: PathBuf },
+    /// Keeps an icon drawn by the UI.
+    KeepIcon { slot: String, png_base64: String },
+    /// Folders whose icon this app changed.
+    Folders,
+    DressFolders { folders: Vec<icons::Wish> },
+    /// Gives folders back the icon they had before. None means all of them.
+    UndressFolders { paths: Option<Vec<String>> },
     RenderSprite { asset_id: String, recipe: Recipe },
     ExportSprite { asset_id: String, recipe: Recipe, name: String, dir: PathBuf },
     OpenInAseprite { asset_id: String, recipe: Recipe, name: String, character_id: String },
@@ -130,6 +137,13 @@ impl Studio {
                 Value::Null
             }
             Request::ImportTheme { path } => archive::import(&self.store, &self.root.join("assets"), &path)?,
+            Request::KeepIcon { slot, png_base64 } => {
+                let img = image::load_from_memory(&B64.decode(png_base64)?)?.to_rgba8();
+                json!(icons::keep(&self.store, &self.root.join("assets"), &slot, &img)?)
+            }
+            Request::Folders => json!(icons::folders(&self.store)?),
+            Request::DressFolders { folders } => json!(icons::dress(&self.store, &self.root.join("icons"), folders)?),
+            Request::UndressFolders { paths } => json!(icons::undress(&self.store, paths)?),
             Request::RenderSprite { asset_id, recipe } => {
                 let r = self.render(&asset_id, &recipe)?;
                 let (sheet, _) = sprite::export::sheet(&r);
@@ -206,7 +220,7 @@ impl Studio {
         if slot.as_ref().is_some_and(|j| !j.read().done) {
             bail!("Another theme is still being made");
         }
-        if order.references.is_empty() && order.brief.trim().is_empty() && order.find_eyes.is_none() && order.draw_layer.is_none() {
+        if order.references.is_empty() && order.brief.trim().is_empty() && order.find_eyes.is_none() && order.draw_layer.is_none() && order.icons.is_none() {
             bail!("Add a picture or describe the theme first");
         }
         let job = Job::new(&order);

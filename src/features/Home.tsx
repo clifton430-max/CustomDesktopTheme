@@ -13,6 +13,7 @@ export function Home() {
   const theme = useStudio(activeTheme);
   const [doomed, setDoomed] = useState<Asset | null>(null);
   const palette = assetById({ assets }, theme?.doc.paletteId)?.analysis?.swatches ?? [];
+  const uploads = assets.filter((a) => !a.name.endsWith(" icon.png")); // made in Icons, not uploaded
   const recent = [...themes].sort((a, b) => b.updated - a.updated).slice(0, 12);
 
   return (
@@ -67,9 +68,9 @@ export function Home() {
                 </button>
               )) : <p className="text-muted">No characters yet. Turn any upload into a pixel companion with the runner button below it.</p>}
             </Shelf>
-            {assets.length > 0 && (
+            {uploads.length > 0 && (
               <Shelf title="Recent uploads">
-                {assets.slice(0, 20).map((a) => (
+                {uploads.slice(0, 20).map((a) => (
                   <div key={a.id} className="group relative">
                     <Thumb label={a.name} asset={a} onClick={() => void createTheme([a])} title="Make a theme from this" />
                     <span className="absolute top-1.5 right-1.5 flex gap-0.5 rounded-ui bg-panel opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">

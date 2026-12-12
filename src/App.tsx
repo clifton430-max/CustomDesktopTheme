@@ -8,6 +8,7 @@ import { Creator } from "./features/Creator";
 import { Home } from "./features/Home";
 import { Library } from "./features/Library";
 import { Settings } from "./features/Settings";
+import { IconStudio } from "./features/IconStudio";
 import { ThemeEditor } from "./features/ThemeEditor";
 import { WidgetStudio } from "./features/WidgetStudio";
 import { native, onFileDrop, pickMedia } from "./lib/api";
@@ -18,6 +19,7 @@ const NAV: { view: View; label: string }[] = [
   { view: "creator", label: "Theme Creator" },
   { view: "character", label: "Character Studio" },
   { view: "widgets", label: "Widget Studio" },
+  { view: "icons", label: "Icons" },
   { view: "editor", label: "Theme Editor" },
   { view: "library", label: "Library" },
 ];
@@ -50,7 +52,7 @@ export function App() {
     return () => { removeEventListener("keydown", keys); removeEventListener("blur", save); removeEventListener("pagehide", save); };
   }, []);
 
-  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, editor: ThemeEditor, library: Library, settings: Settings }[view];
+  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, icons: IconStudio, editor: ThemeEditor, library: Library, settings: Settings }[view];
   const dropText = view === "character" ? "Drop to start a new character"
     : view === "creator" && theme ? `Drop to add to ${theme.name}` : view === "editor" && theme ? "Drop to add a layer" : "Drop to start a new theme";
 

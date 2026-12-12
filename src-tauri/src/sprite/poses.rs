@@ -1,7 +1,7 @@
 //! Reads a generated pose sheet: one character drawn six times in a 3x2 grid.
 
 use super::pixelate;
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use image::{imageops, DynamicImage, RgbaImage};
 
 /// Every pose as a finished sprite, all at one scale and sharing one palette.
@@ -20,9 +20,13 @@ impl Poses {
     }
 }
 
-/// Cuts the sheet into trimmed poses. Each drawn shape goes to the cell holding its middle, so a
-/// hand or a lock of hair that leans over the line stays with its body.
 pub fn split(sheet: &DynamicImage) -> Result<Vec<RgbaImage>> {
+    grid(sheet, 3, 2).context("This picture isn't a sheet of six separate poses")
+}
+
+/// Cuts a sheet of separate drawings into trimmed pictures, row by row. Each drawn shape goes to the cell holding its middle, so a
+/// hand or a lock of hair that leans over the line stays with its body.
+pub fn grid(sheet: &DynamicImage, columns: usize, rows: usize) -> Result<Vec<RgbaImage>> {
     let img = sheet.to_rgba8();
     let (w, h) = (img.width() as usize, img.height() as usize);
     let mut owner = vec![0u8; w * h]; // 0 unseen or empty, 7 visited, else cell + 1
@@ -49,12 +53,12 @@ pub fn split(sheet: &DynamicImage) -> Result<Vec<RgbaImage>> {
             }
             at += 1;
         }
-        let cell = (sx / shape.len() * 3 / w) + (sy / shape.len() * 2 / h) * 3;
+        let cell = (sx / shape.len() * columns / w) + (sy / shape.len() * rows / h) * columns;
         shapes.push((cell, shape));
     }
     let largest = shapes.iter().map(|s| s.1.len()).max().unwrap_or(0);
-    let mut cells = vec![RgbaImage::new(w as u32, h as u32); 6];
-    let mut area = [0usize; 6];
+    let mut cells = vec![RgbaImage::new(w as u32, h as u32); columns * rows];
+    let mut area = vec![0usize; columns * rows];
     for (cell, shape) in shapes.iter().filter(|s| s.1.len() * 200 > largest) {
         area[*cell] += shape.len();
         for i in shape {
@@ -63,8 +67,8 @@ pub fn split(sheet: &DynamicImage) -> Result<Vec<RgbaImage>> {
         }
     }
     let biggest = *area.iter().max().unwrap_or(&0);
-    if biggest == 0 || biggest * 10 > w * h * 5 || area.iter().any(|a| a * 4 < biggest) {
-        bail!("This picture isn't a sheet of six separate poses");
+    if biggest == 0 || biggest * 10 > w * h * 5 || area.iter().any(|a| a * 6 < biggest) {
+        bail!("The drawings on this sheet aren't separate");
     }
     Ok(cells.iter().map(trim).collect())
 }

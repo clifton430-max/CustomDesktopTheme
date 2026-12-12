@@ -8,6 +8,7 @@ pub mod archive;
 pub mod aseprite;
 pub mod color;
 pub mod desktop;
+pub mod icons;
 pub mod live;
 pub mod media;
 pub mod sprite;

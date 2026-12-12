@@ -2,7 +2,7 @@
 //! Finished parts are kept even if a later one fails.
 
 use super::Session;
-use crate::{media, sprite::poses, store::Store};
+use crate::{icons, media, sprite::poses, store::Store};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -26,6 +26,9 @@ pub struct Order {
     /// Only draw one see-through picture, described here, to match the first reference.
     #[serde(default)]
     pub draw_layer: Option<String>,
+    /// Only draw a set of folder icons to match the first reference. May hold extra wishes.
+    #[serde(default)]
+    pub icons: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
@@ -36,6 +39,7 @@ pub enum Step {
     Eyes,
     Character,
     Layer,
+    Icons,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -61,6 +65,7 @@ pub struct Progress {
     pub eyes: Option<Vec<Eye>>,
     pub character: Option<media::Asset>,
     pub layer: Option<media::Asset>,
+    pub icons: Vec<icons::Made>,
 }
 
 #[derive(Clone)]
@@ -75,6 +80,8 @@ impl Job {
             vec![Step::Eyes]
         } else if order.draw_layer.is_some() {
             vec![Step::Layer]
+        } else if order.icons.is_some() {
+            vec![Step::Icons]
         } else {
             [(Step::Study, true), (Step::Wallpaper, order.wallpaper), (Step::Eyes, order.wallpaper), (Step::Character, order.character)]
                 .into_iter().filter(|s| s.1).map(|s| s.0).collect()
@@ -84,7 +91,7 @@ impl Job {
             progress: Arc::new(Mutex::new(Progress {
                 id: uuid::Uuid::new_v4().to_string(),
                 theme_id: order.theme_id.clone(),
-                steps, current: 0, done: false, error: None, name: None, wallpaper: None, eyes: None, character: None, layer: None,
+                steps, current: 0, done: false, error: None, name: None, wallpaper: None, eyes: None, character: None, layer: None, icons: vec![],
             })),
         }
     }
@@ -129,6 +136,27 @@ pub fn run(session: &mut dyn Session, store: &Store, library: &Path, order: &Ord
         let asset = media::import(library, &file, Some(&format!("{name}.png")))?;
         store.save_asset(&asset)?;
         job.update(|p| p.layer = Some(asset));
+        return Ok(());
+    }
+
+    if let Some(wishes) = &order.icons {
+        job.enter(Step::Icons);
+        let pictures: Vec<PathBuf> = order.references.first().map(|id| store.asset(id)).transpose()?.iter().map(viewable).collect();
+        let list: Vec<String> = icons::SLOTS.iter().enumerate().map(|(i, (_, what))| format!("{} {what}", i + 1)).collect();
+        let wishes = if wishes.trim().is_empty() { String::new() } else { format!("Wishes: {}\n", wishes.trim()) };
+        let file = session.draw(&format!(
+            "A sheet of nine desktop folder icons on a genuinely transparent background, square picture, in a strict grid of 3 columns by 3 rows \
+             with equal cells, wide empty gaps, and nothing crossing between cells. They are one family: the same folder seen from the same angle at \
+             the same size, each with one bold emblem on its front.\n\
+             Take the palette, materials, line work and mood from the attached wallpaper, and let its details decorate the folder itself.\n{wishes}\
+             Emblems, left to right, top to bottom: {}.\n\
+             Each must be recognizable when it is tiny: thick shapes, strong contrast between emblem and folder, a clear outline. \
+             No text, letters, labels, shadows outside the folder, background or grid lines.", list.join("; ")), &pictures)?;
+        let cut = crate::sprite::poses::grid(&media::decode(&file)?, 3, 3).context("The icons came out overlapping. Try again")?;
+        let made = cut.iter().zip(icons::SLOTS)
+            .map(|(img, (slot, _))| icons::keep(store, library, slot, img))
+            .collect::<Result<Vec<_>>>()?;
+        job.update(|p| p.icons = made);
         return Ok(());
     }
 
@@ -268,7 +296,7 @@ mod tests {
         RgbaImage::from_pixel(9, 9, Rgba([9, 9, 9, 255])).save(&src).unwrap();
         let a = media::import(dir.path(), &src, None).unwrap();
         store.save_asset(&a).unwrap();
-        let order = Order { theme_id: "t".into(), brief: "".into(), references: vec![a.id], wallpaper: true, character: true, shape: "16:10".into(), find_eyes: None, draw_layer: None };
+        let order = Order { theme_id: "t".into(), brief: "".into(), references: vec![a.id], wallpaper: true, character: true, shape: "16:10".into(), find_eyes: None, draw_layer: None, icons: None };
         let job = Job::new(&order);
         let r = run(&mut Fake { dir: dir.path().into(), fail_character }, &store, dir.path(), &order, &job);
         (r, job.read())

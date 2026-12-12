@@ -172,7 +172,7 @@ function Panel({ theme }: { theme: Theme }) {
   );
 }
 
-export const STEPS: Record<Step, string> = { study: "Studying your pictures", wallpaper: "Painting the wallpaper", eyes: "Finding the eyes", character: "Drawing the character", layer: "Drawing the layer" };
+export const STEPS: Record<Step, string> = { study: "Studying your pictures", wallpaper: "Painting the wallpaper", eyes: "Finding the eyes", character: "Drawing the character", layer: "Drawing the layer", icons: "Drawing nine icons" };
 
 function Make({ theme }: { theme: Theme }) {
   const { account, checking, waiting, job, startedAt } = useAi();

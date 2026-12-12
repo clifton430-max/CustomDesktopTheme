@@ -34,6 +34,8 @@ The studio talks to Codex, the part of the ChatGPT app that other programs can u
 
 Widgets sit just above the icons, on the main screen. Buttons and checkboxes work there; everywhere else clicks reach the icons underneath. The music widget asks once for permission to control Music or Spotify. Weather comes from [Open-Meteo](https://open-meteo.com), which is free for non-commercial use and receives only the place you pick.
 
+**Icons** puts themed icons on folders you choose. A folder's earlier icon is kept and comes back with **Restore all folders**; do that before deleting the app. Apps and system folders are left alone, because changing them can break them.
+
 Closing the studio leaves the theme running; the eyes in the menu bar bring the studio back or take the theme off. The Mac's own wallpaper setting is never changed, so quitting restores it. **Open at login** is in Settings.
 
 ## Status
@@ -42,13 +44,16 @@ Closing the studio leaves the theme running; the eyes in the menu bar bring the 
 | --- | --- | --- |
 | Foundation | App shell, picture-driven design system, light/dark, SQLite storage, autosave, uploads by picker or drop | |
 | Dashboard | Live theme preview, recent themes, characters, uploads | |
-| Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | Icon generation, more than one variation at a time |
+| Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | More than one variation at a time |
 | Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, PNG/JSON/GIF/`.aseprite` export, open in Aseprite | Frame editing, importing Aseprite edits |
 | Library | Search, rename, duplicate, delete, collections, preview, save a theme as one file and open it elsewhere ([format](docs/THEME_FORMAT.md)) | |
+| Icons | Nine folder icons per theme, illustrated by ChatGPT or drawn instantly in the theme's colors; put on real folders, updated when the theme changes, fully restorable | Single icons from your own pictures, app icons |
 | Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, restore on launch, menu bar item, open at login | Per-screen themes and widgets |
 | Desktop on Windows | | Everything (`src-tauri/src/desktop/` has the seam) |
 | Theme Editor | Picture, text, shape and effect layers with depth; drag, resize, turn, reorder, hide, lock; wallpaper adjustments; layers drawn by ChatGPT; undo and redo | Grouping, selecting several layers |
 | Widget Studio | Clock, calendar, weather, music, to-do, countdown, system, speech, note; drag to arrange, undo and redo, full styling, lines written by ChatGPT | Album art, picture widget |
+
+macOS has no supported way for an app to change the system cursor, so cursor themes aren't planned for the Mac.
 
 GIF wallpapers show their first frame; GIFs added as layers move. Falling petals and other effects keep the processor working while they show, around 15 to 20% of one core. Video playback depends on the formats the operating system supports.
 

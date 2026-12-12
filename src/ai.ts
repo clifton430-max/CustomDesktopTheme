@@ -47,19 +47,33 @@ export function createWithAi(theme: Theme) {
   const made = theme.doc.generated ?? [];
   return start({
     themeId: theme.id, brief: theme.doc.prompt, references: theme.doc.references.filter((r) => !made.includes(r)),
-    wallpaper: theme.doc.include.includes("wallpaper"), character: theme.doc.include.includes("companion"), shape: shape(), findEyes: null, drawLayer: null,
+    wallpaper: theme.doc.include.includes("wallpaper"), character: theme.doc.include.includes("companion"), shape: shape(), findEyes: null, drawLayer: null, icons: null,
   });
 }
 
 export function findEyes(theme: Theme) {
   if (!theme.doc.wallpaperId) return;
-  return start({ themeId: theme.id, brief: "", references: [], wallpaper: false, character: false, shape: "", findEyes: theme.doc.wallpaperId, drawLayer: null });
+  return start({ themeId: theme.id, brief: "", references: [], wallpaper: false, character: false, shape: "", findEyes: theme.doc.wallpaperId, drawLayer: null, icons: null });
 }
 
 /** One see-through picture that matches the wallpaper, added as a layer. */
 export function drawLayer(theme: Theme, what: string) {
   const references = theme.doc.wallpaperId ? [theme.doc.wallpaperId] : theme.doc.references.slice(0, 1);
-  return start({ themeId: theme.id, brief: "", references, wallpaper: false, character: false, shape: "", findEyes: null, drawLayer: what });
+  return start({ themeId: theme.id, brief: "", references, wallpaper: false, character: false, shape: "", findEyes: null, drawLayer: what, icons: null });
+}
+
+/** A family of folder icons in the wallpaper's style. */
+export function drawIcons(theme: Theme, wishes: string) {
+  const references = theme.doc.wallpaperId ? [theme.doc.wallpaperId] : theme.doc.references.slice(0, 1);
+  return start({ themeId: theme.id, brief: "", references, wallpaper: false, character: false, shape: "", findEyes: null, drawLayer: null, icons: wishes });
+}
+
+/** Puts a finished set in the theme, keeping the old one a click away. */
+export function putIcons(theme: Theme, made: Generation["icons"]) {
+  made.forEach((m) => keepAsset(m.asset));
+  const before = theme.doc.icons ?? [];
+  editTheme(theme.id, { icons: made.map((m) => ({ slot: m.slot, assetId: m.asset.id })) });
+  say("New icons are in the theme", before.length ? { action: { label: "Use the old ones", run: () => editTheme(theme.id, { icons: before }) } } : {});
 }
 
 const applied = new Set<string>();
@@ -88,6 +102,10 @@ async function apply(job: Generation) {
     keepAsset(job.layer);
     const t = theme();
     if (t) editTheme(t.id, { layers: [...(t.doc.layers ?? []), { ...pictureLayer(job.layer), size: 0.22 } as Layer] });
+  }
+  if (job.icons.length && once("icons")) {
+    const t = theme();
+    if (t) putIcons(t, job.icons);
   }
   if (job.character && once("character")) {
     keepAsset(job.character);

@@ -15,6 +15,7 @@ src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
   desktop/              wallpaper and companion windows; macos.rs holds the system calls
   store.rs              SQLite
   archive.rs            saving and opening theme files
+  icons.rs              folder icons: keeping, applying, restoring
   live.rs               weather, music, system load and to-dos for widgets
   media.rs              uploads and previews
   analysis.rs, color.rs palette and light, in OKLab
@@ -52,6 +53,8 @@ src-tauri/examples/bridge.rs   development only
 **Layers follow the wallpaper's camera.** `Stage.tsx` exports where the camera looks and how far that slides the picture, and `Backdrop.tsx` moves each layer by that amount times its depth. If the camera changes, change it there so both stay together.
 
 **The canvas is a true-size screen, scaled down.** Theme Editor and Widget Studio share `ScreenCanvas.tsx`, which draws with the same components as the desktop.
+
+**Every folder icon can be undone.** `icons.rs` records a folder before changing it and copies any icon it already had. It never touches bundles or system folders. The nine slots are the same in every theme, so switching themes can re-dress the same folders.
 
 ## Where the next stages attach
 

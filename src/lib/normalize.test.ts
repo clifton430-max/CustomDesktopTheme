@@ -9,7 +9,7 @@ describe("stored documents", () => {
     const doc = normalizeTheme({
       references: ["a"], wallpaperId: "a", paletteId: "a", scene: { camera: 1, reach: 0.4, eyes: [{ x: 0.4, y: 0.5, rx: 0.03, ry: 0.05 }], adjust: { brightness: 0.8, contrast: 1, saturation: 1, blur: 2, vignette: 0.4, tint: "#112233", tintAmount: 0.2 } },
       companion: { characterId: "c", clip: 1, side: "left", scale: 3, roam: false },
-      widgets: (Object.keys(KINDS) as WidgetKind[]).map((k) => makeWidget(k)), layers: [textLayer(), effectLayer()],
+      widgets: (Object.keys(KINDS) as WidgetKind[]).map((k) => makeWidget(k)), layers: [textLayer(), effectLayer()], icons: [{ slot: "folder", assetId: "a" }, { slot: "music", assetId: "b" }],
     });
     expect(normalizeTheme(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
     expect(doc.widgets).toHaveLength(9);

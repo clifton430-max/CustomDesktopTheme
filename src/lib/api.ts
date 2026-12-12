@@ -40,7 +40,15 @@ export interface ThemeDoc {
   eyesFor?: Record<string, Eye[]>;
   widgets?: Widget[];
   layers?: Layer[];
+  icons?: ThemeIcon[];
 }
+
+/** The same nine in every theme, matching `SLOTS` in `icons.rs`. */
+export const SLOTS = ["folder", "documents", "pictures", "music", "videos", "downloads", "projects", "games", "favorites"] as const;
+export type Slot = (typeof SLOTS)[number];
+export interface ThemeIcon { slot: Slot; assetId: string }
+/** A real folder whose icon was changed here. */
+export interface DressedFolder { path: string; slot: Slot; assetId: string; previous: string | null; missing: boolean }
 
 /** Changes to the wallpaper's look that leave the picture itself alone. 1 is unchanged, except where 0 means none. */
 export interface Adjust { brightness: number; contrast: number; saturation: number; blur: number; vignette: number; tint: string | null; tintAmount: number }
@@ -94,10 +102,10 @@ export interface Playing { state: "playing" | "paused" | "nothing" | "denied" | 
 export interface Todo { id: string; text: string; done: boolean }
 export type TodoChange = { do: "add"; text: string } | { do: "toggle"; id: string } | { do: "remove"; id: string } | { do: "clearDone" };
 export interface Account { access: "missing" | "signedOut" | "ready"; plan: string | null; usedPercent: number | null; resetsAt: number | null }
-export type Step = "study" | "wallpaper" | "eyes" | "character" | "layer";
+export type Step = "study" | "wallpaper" | "eyes" | "character" | "layer" | "icons";
 export interface Generation {
   id: string; themeId: string; steps: Step[]; current: number; done: boolean; error: string | null;
-  name: string | null; wallpaper: Asset | null; eyes: Eye[] | null; character: Asset | null; layer: Asset | null;
+  name: string | null; wallpaper: Asset | null; eyes: Eye[] | null; character: Asset | null; layer: Asset | null; icons: { slot: Slot; asset: Asset }[];
 }
 export interface CharacterDoc { schemaVersion: 1; assetId: string; recipe: Recipe }
 export interface Entry<D> { id: string; name: string; created: number; updated: number; doc: D }
@@ -137,6 +145,10 @@ export const api = {
   remove: (shelf: Shelf, id: string) => call<null>("deleteRecord", { shelf, id }),
   exportTheme: (id: string, path: string) => call<null>("exportTheme", { id, path }),
   importTheme: (path: string) => call<{ theme: Theme; characters: Character[]; assets: Asset[] }>("importTheme", { path }),
+  keepIcon: (slot: Slot, pngBase64: string) => call<{ slot: Slot; asset: Asset }>("keepIcon", { slot, pngBase64 }),
+  folders: () => call<DressedFolder[]>("folders"),
+  dressFolders: (folders: { path: string; slot: Slot; assetId: string }[]) => call<DressedFolder[]>("dressFolders", { folders }),
+  undressFolders: (paths: string[] | null) => call<DressedFolder[]>("undressFolders", { paths }),
   render: (assetId: string, recipe: Recipe) => call<Sprite>("renderSprite", { assetId, recipe }),
   exportSprite: (assetId: string, recipe: Recipe, name: string, dir: string) =>
     call<{ dir: string; files: string[] }>("exportSprite", { assetId, recipe, name, dir }),
@@ -147,7 +159,7 @@ export const api = {
   aiAccount: () => call<Account>("aiAccount"),
   aiSignIn: () => call<string>("aiSignIn"),
   generate: (order: {
-    themeId: string; brief: string; references: string[]; wallpaper: boolean; character: boolean; shape: string; findEyes: string | null; drawLayer: string | null;
+    themeId: string; brief: string; references: string[]; wallpaper: boolean; character: boolean; shape: string; findEyes: string | null; drawLayer: string | null; icons: string | null;
   }) => call<Generation>("generate", { order }),
   generation: () => call<Generation | null>("generation"),
   stopGeneration: () => call<null>("stopGeneration"),
@@ -223,6 +235,12 @@ export async function pickPath(title: string, directory: boolean): Promise<strin
   if (!native) return window.prompt(title);
   const { open } = await import("@tauri-apps/plugin-dialog");
   return open({ title, directory, multiple: false });
+}
+
+export async function pickFolders(title: string): Promise<string[]> {
+  if (!native) return (window.prompt(title) ?? "").split(",").filter(Boolean);
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  return (await open({ title, directory: true, multiple: true })) ?? [];
 }
 
 export async function pickSave(title: string, name: string): Promise<string | null> {

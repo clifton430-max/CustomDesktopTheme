@@ -5,6 +5,7 @@
 import { VOICES } from "../design/skin";
 import { EFFECTS, PLAIN } from "../layers/model";
 import { KINDS, makeWidget } from "../widgets/model";
+import { SLOTS } from "./api";
 import type { Adjust, CharacterDoc, Clip, Eye, Layer, LayerOptions, Motion, ThemeDoc, Widget, WidgetKind } from "./api";
 
 type Raw = Record<string, unknown>;
@@ -94,6 +95,10 @@ export function normalizeTheme(raw: unknown): ThemeDoc {
     collection: str(d.collection, 40), generated: ids(d.generated),
     eyesFor: Object.fromEntries(Object.entries(obj(d.eyesFor)).slice(0, 200).map(([k, v]) => [k, eyes(v)])),
     widgets: known(arr(d.widgets, 60).map(widget)), layers: known(arr(d.layers, 60).map(layer)),
+    icons: SLOTS.flatMap((slot) => {
+      const assetId = id(arr(d.icons, 40).map(obj).find((i) => i.slot === slot)?.assetId);
+      return assetId ? [{ slot, assetId }] : [];
+    }),
   };
 }
 
