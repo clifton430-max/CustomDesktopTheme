@@ -1,0 +1,141 @@
+//! Native side of the studio. `api` and `desktop` are the only entry points the UI uses. Everything
+//! except `desktop` and this file is free of Tauri types, so it can be tested headless.
+
+pub mod ai;
+pub mod analysis;
+pub mod api;
+pub mod aseprite;
+pub mod color;
+pub mod desktop;
+pub mod media;
+pub mod sprite;
+pub mod store;
+
+use api::{Request, Studio};
+use desktop::Desktop;
+use std::sync::Arc;
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Manager, RunEvent, WindowEvent,
+};
+use tauri_plugin_autostart::MacosLauncher;
+
+/// Passed when the computer starts the app at login: restore the desktop, skip the studio window.
+const BACKGROUND: &str = "--background";
+
+/// Everything except the desktop itself. Work runs on a blocking thread so the UI never stalls.
+#[tauri::command]
+async fn studio(
+    app: AppHandle,
+    state: tauri::State<'_, Arc<Studio>>,
+    request: Request,
+) -> Result<serde_json::Value, String> {
+    let studio = state.inner().clone();
+    let changed = matches!(request, Request::SaveRecord { .. } | Request::DeleteRecord { .. });
+    let signing_in = matches!(request, Request::AiSignIn);
+    let gone = match &request {
+        Request::DeleteRecord { id, .. } => Some(id.clone()),
+        _ => None,
+    };
+    let value = tauri::async_runtime::spawn_blocking(move || studio.handle(request))
+        .await
+        .map_err(|e| format!("The operation stopped unexpectedly: {e}"))?
+        .map_err(|e| format!("{e:#}"))?;
+    if signing_in {
+        let url = value.as_str().unwrap_or_default();
+        tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| format!("Couldn't open the browser: {e}"))?;
+    }
+    if changed && desktop::is_on(&app) {
+        if gone.is_some() && gone == state.setting(desktop::SETTING) {
+            desktop::hide(&app);
+        } else {
+            desktop::announce(&app);
+        }
+    }
+    Ok(value)
+}
+
+fn open_studio(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        w.show().ok();
+        w.unminimize().ok();
+        w.set_focus().ok();
+    }
+}
+
+fn tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Studio", true, None::<&str>)?;
+    let clear = MenuItem::with_id(app, "clear", "Take Theme Off Desktop", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    TrayIconBuilder::with_id("main")
+        .icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+        .tooltip("CustomDesktopTheme")
+        .menu(&Menu::with_items(app, &[&open, &clear, &quit])?)
+        .on_menu_event(|app, e| match e.id().as_ref() {
+            "open" => open_studio(app),
+            "clear" => {
+                desktop::hide(app);
+                open_studio(app);
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| open_studio(app)))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND])))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let root = app.path().app_data_dir()?;
+            let studio = Studio::open(&root).map_err(|e| format!("{e:#}"))?;
+            app.asset_protocol_scope().allow_directory(&root, true)?;
+            let restore = studio.setting(desktop::SETTING);
+            app.manage(studio);
+            app.manage(Desktop::default());
+            tray(app.handle())?;
+            if let Some(theme) = &restore {
+                if let Err(e) = desktop::show(app.handle(), theme) {
+                    eprintln!("Couldn't restore the desktop: {e}");
+                }
+            }
+            if restore.is_none() || !std::env::args().any(|a| a == BACKGROUND) {
+                open_studio(app.handle());
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the studio keeps the desktop alive; the menu bar item brings it back.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    if desktop::is_on(window.app_handle()) {
+                        api.prevent_close();
+                        window.hide().ok();
+                    } else {
+                        window.app_handle().exit(0);
+                    }
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            studio,
+            desktop::desktop_state,
+            desktop::desktop_show,
+            desktop::desktop_hide,
+            desktop::desktop_grab
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while starting the studio")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = _event {
+                open_studio(_app);
+            }
+        });
+}

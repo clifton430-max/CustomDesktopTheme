@@ -1,0 +1,46 @@
+# Architecture
+
+```
+src/                    React UI
+  lib/api.ts            typed calls to the native side; shell/browser differences
+  store.ts              app state, autosave, uploads
+  design/skin.ts        picture measurements -> colors, lettering, corners
+  stage/                live wallpaper (WebGL) and sprite playback; no studio knowledge
+  features/             one file per screen
+src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
+  api.rs                every operation, as one typed request enum
+  ai/                   Provider trait, the ChatGPT provider (codex.rs), the pipeline (theme.rs)
+  desktop/              wallpaper and companion windows; macos.rs holds the system calls
+  store.rs              SQLite
+  media.rs              uploads and previews
+  analysis.rs, color.rs palette and light, in OKLab
+  sprite/               cutout or poses -> pixelate -> motion -> export, ase
+  aseprite.rs           find and launch Aseprite
+src-tauri/examples/bridge.rs   development only
+```
+
+## Decisions
+
+**Image processing is in Rust, not Python.** Everything so far is small enough that a Python sidecar would only add a second runtime to bundle and sign. If a cutout or generation model needs Python later, it belongs behind a new module next to `sprite/`.
+
+**Video needs no FFmpeg yet.** The webview captures the still frame with the system's decoder. FFmpeg becomes necessary when the app has to encode video.
+
+**Themes are versioned JSON documents.** `ThemeDoc` in `api.ts` has a `schemaVersion` and is stored whole, so it can become the `theme.json` of an exported archive. Add optional fields freely; raise the version only when an old document would be misread.
+
+**The skin never trades readability for fidelity.** Hue comes from the picture and lightness steps are fixed. `skin.test.ts` checks contrast for every mode against awkward palettes. Add a palette there if one ever looks wrong.
+
+**Motion poses the whole sprite.** That guarantees identical proportions and palette across frames. Feet alternate only if the sprite has a gap between them.
+
+**`.aseprite` files are written directly** (`sprite/ase.rs`), so they don't depend on Aseprite. A test opens one with the real program when it is installed. Opening a character always writes a new file, so hand edits are never overwritten.
+
+**Codex runs with every tool switched off.** It is a coding agent and loads the person's own configuration, which may include tools that run programs. References are untrusted input. `ai/codex.rs` disables each configured tool server by name, checks that none is connected before sending anything, uses a read-only thread, and ends the session if a tool call appears. Keep all four when changing it.
+
+**Characters are drawn as one sheet of six poses.** Separate requests drift in proportions and outfit. `sprite/poses.rs` splits the sheet, scales every pose by the standing one, shares one palette, and lines up the heads.
+
+**The desktop windows reuse studio components.** `features/Desktop.tsx` mounts the same `Stage` as the preview. The native side sends it the cursor, since a window behind the icons gets no mouse events. The companion's window ignores the mouse and asks for it only while the cursor is over a solid pixel.
+
+## Where the next stages attach
+
+- **Another AI service:** implement `Provider` and `Session` in `ai/`, and choose it in `Studio::open`. Keep any key in the OS keychain, never in the UI.
+- **Windows:** replace `desktop/unsupported.rs` with a version that parents the wallpaper window to WorkerW and reads the cursor.
+- **Widgets:** one more window kind in `desktop/mod.rs`, showing components from a Widget Studio feature.

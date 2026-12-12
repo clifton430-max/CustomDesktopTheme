@@ -1,0 +1,40 @@
+use objc2_app_kit::{NSEvent, NSScreen, NSWindow, NSWindowCollectionBehavior};
+use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
+use tauri::WebviewWindow;
+
+pub const SUPPORTED: bool = true;
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGWindowLevelForKey(key: i32) -> i32;
+    fn CGMainDisplayID() -> u32;
+    fn CGDisplayPixelsHigh(display: u32) -> usize;
+}
+const DESKTOP: i32 = 2; // kCGDesktopWindowLevelKey: above the system wallpaper, below the icons
+const FLOATING: i32 = 5; // kCGFloatingWindowLevelKey
+
+/// Positions are measured from the top left of the main screen. Runs on the main thread.
+pub fn place(window: &WebviewWindow, x: f64, y: f64, width: f64, height: f64, overlay: bool) {
+    let (Some(main), Ok(ptr)) = (MainThreadMarker::new(), window.ns_window()) else { return };
+    // SAFETY: Tauri returns this window's live NSWindow, and we are on the main thread.
+    let Some(ns) = (unsafe { (ptr as *const NSWindow).as_ref() }) else { return };
+    let top = NSScreen::screens(main).iter().next().map_or(0.0, |s| s.frame().size.height);
+    // SAFETY: a plain lookup with a valid key.
+    ns.setLevel(unsafe { CGWindowLevelForKey(if overlay { FLOATING } else { DESKTOP }) } as isize);
+    ns.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::IgnoresCycle,
+    );
+    // Cocoa measures from the bottom left. Set after the level, so macOS doesn't push the window below the menu bar.
+    ns.setFrame_display(NSRect::new(NSPoint::new(x, top - y - height), NSSize::new(width, height)), true);
+    ns.orderFrontRegardless();
+}
+
+/// The cursor, measured from the top left of the main screen. Needs no permission.
+pub fn cursor() -> (f64, f64) {
+    let p = NSEvent::mouseLocation();
+    // SAFETY: both calls are thread-safe queries without arguments that can be invalid.
+    let height = unsafe { CGDisplayPixelsHigh(CGMainDisplayID()) } as f64;
+    (p.x, height - p.y)
+}

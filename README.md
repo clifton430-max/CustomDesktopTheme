@@ -1,0 +1,53 @@
+# CustomDesktopTheme
+
+A desktop studio that turns a picture, GIF or video into a theme. The studio itself takes on the colors, lettering and light of whatever you give it.
+
+## Run it
+
+Needs Node 22+, Rust 1.94+ and the [Tauri system requirements](https://tauri.app/start/prerequisites/) for your OS.
+
+```sh
+npm install
+npm run app          # development
+npm run app:build    # installable app
+npm test             # UI and native tests
+```
+
+Aseprite is optional. The studio finds standard and Steam installs by itself; any other location can be set in Settings. Without it, sprite sheets, GIFs and `.aseprite` files still export.
+
+To work on the UI in an ordinary browser, run `npm run bridge` and `npm run dev`, then open http://localhost:1420. The bridge serves the real native code on localhost and is not part of the shipped app.
+
+## Making pictures with ChatGPT
+
+Wallpapers and characters are made with the person's own ChatGPT plan. There are no API keys.
+
+1. Install the [ChatGPT app](https://chatgpt.com/download) and sign in.
+2. In Theme Creator, write a brief and choose **Create with ChatGPT**. If it offers **Connect ChatGPT**, do that first.
+
+The studio talks to Codex, the part of the ChatGPT app that other programs can use. It never sees the sign-in itself. References and the brief are sent to OpenAI only when you choose **Create** or **Find eyes**.
+
+**Before selling or hosting this app:** OpenAI allows this connection for local and open-source apps and [not for commercial or hosted ones](https://learn.chatgpt.com/docs/app-server#auth-endpoints). Their commercial route, Sign in with ChatGPT, [doesn't support image generation](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) as of December 2026. A commercial version needs another `Provider`, such as an image API with its own key.
+
+## On the desktop (Mac)
+
+**Put on desktop** in Theme Creator places the live wallpaper behind your icons on every screen and the character on the main one. Drag the character to move it, click it for a reaction, and leave the mouse still for a minute and it naps. Everything around the character stays clickable.
+
+Closing the studio leaves the theme running; the eyes in the menu bar bring the studio back or take the theme off. The Mac's own wallpaper setting is never changed, so quitting restores it. **Open at login** is in Settings.
+
+## Status
+
+| Area | Works | Remaining |
+| --- | --- | --- |
+| Foundation | App shell, picture-driven design system, light/dark, SQLite storage, autosave, uploads by picker or drop | |
+| Dashboard | Live theme preview, recent themes, characters, uploads | |
+| Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | Widget and icon generation, more than one variation at a time |
+| Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, PNG/JSON/GIF/`.aseprite` export, open in Aseprite | Frame editing, importing Aseprite edits |
+| Library | Search, rename, duplicate, delete, collections, preview | Import and export of theme archives |
+| Desktop on Mac | Live wallpaper on all screens and spaces, roaming character, restore on launch, menu bar item, open at login | Widgets, per-screen themes |
+| Desktop on Windows | | Everything (`src-tauri/src/desktop/` has the seam) |
+| Theme Editor | | Layers, drag and resize, undo/redo |
+| Widget Studio | | All widgets |
+
+GIF wallpapers show their first frame. Video playback depends on the formats the operating system supports.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.

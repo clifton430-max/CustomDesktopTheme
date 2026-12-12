@@ -1,0 +1,13 @@
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "./App";
+import { DesktopCompanion, DesktopWallpaper } from "./features/Desktop";
+import { native } from "./lib/api";
+import "./index.css";
+
+const label = native ? getCurrentWebviewWindow().label : "main";
+const Root = label.startsWith("wallpaper-") ? DesktopWallpaper : label === "companion" ? DesktopCompanion : App;
+document.documentElement.dataset.window = label.replace(/-\d+$/, "");
+
+createRoot(document.getElementById("root")!).render(<StrictMode><Root /></StrictMode>);

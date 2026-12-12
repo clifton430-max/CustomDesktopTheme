@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@import "@fontsource/grenze-gotisch/latin-500.css";
+@import "@fontsource/young-serif/latin-400.css";
+@import "@fontsource/mochiy-pop-one/latin-400.css";
+@import "@fontsource/dela-gothic-one/latin-400.css";
+@import "@fontsource/pixelify-sans/latin-500.css";
+@import "@fontsource/alegreya-sans/latin-400.css";
+@import "@fontsource/alegreya-sans/latin-700.css";
+@import "@fontsource/m-plus-rounded-1c/latin-400.css";
+@import "@fontsource/m-plus-rounded-1c/latin-700.css";
+@import "@fontsource-variable/instrument-sans";
+
+/* Registered as colours so the whole studio cross-fades when the picture changes. */
+@property --ground { syntax: "<color>"; inherits: true; initial-value: #e6ebef; }
+@property --panel { syntax: "<color>"; inherits: true; initial-value: #f5f7f9; }
+@property --raised { syntax: "<color>"; inherits: true; initial-value: #d6dde3; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #b5bfc8; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #121a22; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #46525e; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #2b50c8; }
+@property --on-accent { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --second { syntax: "<color>"; inherits: true; initial-value: #2b50c8; }
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-second: var(--second);
+  --color-danger: var(--danger);
+  --radius-ui: var(--radius);
+  --font-display: var(--face-display);
+  --font-sans: var(--face-body);
+}
+
+:root {
+  --danger: #b3261e;
+  transition: --ground 0.6s, --panel 0.6s, --raised 0.6s, --line 0.6s, --ink 0.6s, --muted 0.6s, --accent 0.6s, --on-accent 0.6s, --second 0.6s;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0; overflow: hidden; background: var(--ground); color: var(--ink);
+  font-family: var(--face-body); font-size: 15px; line-height: 1.45; font-variant-numeric: lining-nums;
+  -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
+}
+input, textarea { user-select: text; }
+h1, h2, .display { font-family: var(--face-display); font-weight: var(--display-weight); line-height: 1.05; text-wrap: balance; }
+[data-window="companion"] body { background: transparent; }
+[data-window="wallpaper"] body { background: #000; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { background: var(--accent); color: var(--on-accent); }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+input[type="range"] { appearance: none; height: 20px; background: none; width: 100%; margin: 0; }
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--line) var(--fill));
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: min(var(--radius), 7px);
+  background: var(--ink); transition: transform 0.12s;
+}
+input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.2); }
+
+dialog { margin: auto; }
+dialog::backdrop { background: color-mix(in srgb, var(--ground) 70%, transparent); }
+
+.checker {
+  background-color: var(--panel);
+  background-image: conic-gradient(var(--raised) 25%, transparent 0 50%, var(--raised) 0 75%, transparent 0);
+  background-size: 24px 24px;
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.rise { animation: rise 0.25s ease-out; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+.sweep { animation: sweep 1.1s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, :root { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
