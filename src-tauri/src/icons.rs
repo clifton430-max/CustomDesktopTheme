@@ -201,8 +201,15 @@ mod system {
                 ),
                 None => None,
             };
-            let done = NSWorkspace::sharedWorkspace().setIcon_forFile_options(
-                image.as_deref(), &NSString::from_str(&folder.to_string_lossy()), NSWorkspaceIconCreationOptions::empty());
+            // This call fails now and then when two threads make it at once.
+            static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+            let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+            let path = NSString::from_str(&folder.to_string_lossy());
+            let change = || NSWorkspace::sharedWorkspace().setIcon_forFile_options(image.as_deref(), &path, NSWorkspaceIconCreationOptions::empty());
+            let done = change() || {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                change()
+            };
             if !done {
                 let name = folder.file_name().unwrap_or_default().to_string_lossy();
                 bail!("macOS didn't allow changing the icon of {name}. Check that you can add files to it");
