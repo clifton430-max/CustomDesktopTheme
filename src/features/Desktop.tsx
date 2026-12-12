@@ -1,25 +1,26 @@
 /** What runs on the real desktop: the wallpaper, the widgets above the icons, and the companion. */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { skinVars } from "../design/skin";
-import { api, desktop, type Asset, type Character, type Motion, type Theme } from "../lib/api";
+import { api, desktop, type Asset, type Character, type Motion, type Theme, type ThemeSound } from "../lib/api";
 import { clipTime, SpritePlayer, useSprite } from "../stage/SpritePlayer";
 import { Backdrop } from "../layers/Backdrop";
 import { normalizeCharacter, normalizeTheme } from "../lib/normalize";
+import { babble, react, Soundscape } from "../sound/player";
 import { Bubble, Field, Placed, placedWidgets, speechOf, useThemeSkin, WidgetView } from "../widgets/WidgetView";
 
-interface Scene { theme: Theme; assets: Asset[]; palette: Asset | null; character: Character | null }
+interface Scene { quiet: boolean; theme: Theme; assets: Asset[]; palette: Asset | null; character: Character | null }
 
 /** The theme on the desktop, reloaded whenever it's edited in the studio. */
 function useDesktopTheme(): Scene | null {
   const [scene, set] = useState<Scene | null>(null);
   useEffect(() => {
     const refresh = async () => {
-      const [{ themeId }, data] = await Promise.all([desktop.state(), api.load()]);
+      const [{ themeId, muted, asleep }, data] = await Promise.all([desktop.state(), api.load()]);
       const found = data.themes.find((t) => t.id === themeId);
       const theme = found && { ...found, doc: normalizeTheme(found.doc) };
       const character = data.characters.find((c) => c.id === theme?.doc.companion?.characterId);
       set(theme ? {
-        theme, assets: data.assets,
+        quiet: muted || asleep, theme, assets: data.assets,
         palette: data.assets.find((a) => a.id === theme.doc.paletteId) ?? null,
         character: character ? { ...character, doc: normalizeCharacter(character.doc) } : null,
       } : null);
@@ -44,13 +45,14 @@ function Wallpaper({ scene }: { scene: Scene }) {
 export function DesktopCompanion() {
   const scene = useDesktopTheme();
   if (!scene?.character || !scene.theme.doc.companion || scene.theme.doc.companion.hidden) return null;
-  return <Roamer key={scene.character.id} character={scene.character} options={scene.theme.doc.companion} speechScale={speechOf(scene.theme)?.scale ?? 1} speech={<Speech theme={scene.theme} palette={scene.palette} />} />;
+  return <Roamer key={scene.character.id} character={scene.character} options={scene.theme.doc.companion} speechScale={speechOf(scene.theme)?.scale ?? 1} speech={<Speech theme={scene.theme} palette={scene.palette} quiet={scene.quiet} />}
+    sound={scene.quiet ? undefined : scene.theme.doc.sound?.character} assets={scene.assets} />;
 }
 
-function Speech({ theme, palette }: { theme: Theme; palette: Asset | null }) {
+function Speech({ theme, palette, quiet }: { theme: Theme; palette: Asset | null; quiet: boolean }) {
   const skin = useThemeSkin(theme, palette);
   const speech = speechOf(theme);
-  return speech && <div style={{ ...skinVars(skin), zoom: speech.scale } as CSSProperties}><Bubble widget={speech} skin={skin} /></div>;
+  return speech && <div style={{ ...skinVars(skin), zoom: speech.scale } as CSSProperties}><Bubble widget={speech} skin={skin} onSay={(line) => { if (!quiet) babble(theme.doc.sound?.character, line); }} /></div>;
 }
 
 export function DesktopWidgets() {
@@ -63,7 +65,19 @@ export function DesktopWidgets() {
       if (over !== held) { held = over; void desktop.grab(over); }
     });
   }, []);
-  return scene && <Widgets theme={scene.theme} palette={scene.palette} />;
+  return scene && <><Background scene={scene} /><Widgets theme={scene.theme} palette={scene.palette} /></>;
+}
+
+/** The theme's background sound. It lives in this window because there is only ever one of it. */
+function Background({ scene }: { scene: Scene }) {
+  const skin = useThemeSkin(scene.theme, scene.palette);
+  const player = useRef<Soundscape>(null);
+  useEffect(() => {
+    player.current ??= new Soundscape();
+    player.current.update(scene.quiet ? null : scene.theme.doc.sound ?? null, scene.assets, skin.dark);
+  }, [scene, skin.dark]);
+  useEffect(() => () => { player.current?.close(); player.current = null; }, []);
+  return null;
 }
 
 function Widgets({ theme, palette }: { theme: Theme; palette: Asset | null }) {
@@ -80,8 +94,10 @@ const floor = Number(edges.get("floor")) || 0, top = Number(edges.get("top")) ||
 const PLACE = "companionPlace";
 const SLEEP_AFTER = 60_000;
 
-function Roamer({ character, options, speech, speechScale }: { character: Character; options: NonNullable<Theme["doc"]["companion"]>; speech: ReactNode; speechScale: number }) {
+function Roamer({ character, options, speech, speechScale, sound, assets }: { character: Character; options: NonNullable<Theme["doc"]["companion"]>; speech: ReactNode; speechScale: number; sound: ThemeSound["character"] | undefined; assets: Asset[] }) {
   const { clips } = character.doc.recipe;
+  const noise = useRef<(m: "poke" | "lift" | "drop") => void>(() => {});
+  noise.current = (m) => react(sound, m, assets);
   const { sprite } = useSprite(character.doc.assetId, character.doc.recipe, 0);
   const box = useRef<HTMLDivElement>(null), bubble = useRef<HTMLDivElement>(null);
   const rest = Math.min(options.clip, clips.length - 1);
@@ -208,6 +224,7 @@ function Roamer({ character, options, speech, speechScale }: { character: Charac
       if (!h || !at.current) return;
       const x = e.clientX - h.dx, y = e.clientY - h.dy;
       if (!h.moved && Math.hypot(x - at.current.x, y - at.current.y) < 4) return;
+      if (!h.moved) noise.current("lift");
       h.moved = true;
       at.current = { x, y };
       place();
@@ -216,6 +233,7 @@ function Roamer({ character, options, speech, speechScale }: { character: Charac
       const h = held.current;
       held.current = null;
       if (!h) return;
+      noise.current(h.moved ? "drop" : "poke");
       if (h.moved) { enter("rest", rest, 8000); save(); return; }
       const index = find("poke", "jump", "dance");
       const c = clips[index];

@@ -24,6 +24,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const SETTING: &str = "desktopTheme";
+pub const MUTED: &str = "muted";
 const COMPANION: &str = "companion";
 const WIDGETS: &str = "widgets";
 
@@ -47,6 +48,8 @@ impl Layer {
 #[derive(Default)]
 pub struct Desktop {
     on: AtomicBool,
+    /// The screen is off, so nobody wants to hear the theme.
+    asleep: AtomicBool,
     /// Changes whenever the windows are rebuilt, which ends the previous cursor thread.
     generation: AtomicU64,
 }
@@ -84,7 +87,11 @@ pub fn is_on(app: &AppHandle) -> bool {
 
 fn state(app: &AppHandle) -> Value {
     let theme = is_on(app).then(|| app.state::<Arc<Studio>>().setting(SETTING)).flatten();
-    json!({ "supported": system::SUPPORTED, "themeId": theme })
+    json!({ "supported": system::SUPPORTED, "themeId": theme, "muted": muted(app), "asleep": app.state::<Desktop>().asleep.load(Ordering::Relaxed) })
+}
+
+pub fn muted(app: &AppHandle) -> bool {
+    app.state::<Arc<Studio>>().setting(MUTED).is_some()
 }
 
 /// Tells every window that the desktop, a theme or a character changed.
@@ -189,6 +196,12 @@ fn follow(app: AppHandle, mut built: Vec<Screen>, generation: u64) {
                 }
             }
             tick += 1;
+            if tick % 60 == 0 {
+                let asleep = system::asleep();
+                if app.state::<Desktop>().asleep.swap(asleep, Ordering::Relaxed) != asleep {
+                    announce(&app);
+                }
+            }
             if tick % 120 == 0 && screens(&app).is_ok_and(|now| !now.is_empty() && now != built) {
                 match build(&app) {
                     Ok(now) => built = now,

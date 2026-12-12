@@ -4,7 +4,7 @@ A `.cdtheme` file is a zip holding one theme and everything it needs.
 
 ```
 theme.json                      the theme, its characters, and a list of its pictures
-assets/<id>/original.<ext>      each picture, GIF or video
+assets/<id>/original.<ext>      each picture, GIF, video or sound
 assets/<id>/still.png           the still frame of a video
 sprites/<id>/sheet.png, .json   finished sprite sheets, for use in other programs
 ```
@@ -16,11 +16,11 @@ sprites/<id>/sheet.png, .json   finished sprite sheets, for use in other program
 | `format` | `1`. A studio refuses a higher number and asks the person to update. |
 | `theme` | `id`, `name`, and `doc`, which is `ThemeDoc` in `src/lib/api.ts`: wallpaper, colors, lettering, eyes, layers, widgets, companion and layout |
 | `characters` | The same three fields, with `CharacterDoc` |
-| `assets` | `id`, `name`, `kind` (`image`, `gif`, `video`) and `ext` |
+| `assets` | `id`, `name`, `kind` (`image`, `gif`, `video`, `audio`) and `ext` |
 
 The `sprites` folder is a convenience. Importing ignores it and renders again from the source picture.
 
-Fonts aren't included, because every studio ships the same ones. Themes have no sounds yet.
+Fonts aren't included, because every studio ships the same ones. The app's own background sounds aren't either; only sound files the person added are.
 
 ## Changing the format
 

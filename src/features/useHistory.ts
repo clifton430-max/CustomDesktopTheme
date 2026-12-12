@@ -2,7 +2,7 @@ import { useCallback, useRef } from "react";
 import type { Theme, ThemeDoc } from "../lib/api";
 import { editTheme } from "../store";
 
-const FIELDS = ["scene", "look", "companion", "widgets", "layers", "wallpaperId", "paletteId", "references", "eyesFor"] as const;
+const FIELDS = ["scene", "look", "companion", "widgets", "layers", "sound", "wallpaperId", "paletteId", "references", "eyesFor"] as const;
 type Snapshot = Pick<ThemeDoc, (typeof FIELDS)[number]>;
 const snapshot = (d: ThemeDoc) => Object.fromEntries(FIELDS.map((f) => [f, d[f]])) as Snapshot;
 

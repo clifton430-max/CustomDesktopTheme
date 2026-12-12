@@ -26,6 +26,7 @@ pub enum Request {
     /// Everything needed to draw the first screen.
     Load,
     ImportAsset { path: PathBuf },
+    ImportSound { path: PathBuf },
     /// Supplies a video's still frame, captured by the webview.
     SetStill { asset_id: String, png_base64: String },
     DeleteAsset { asset_id: String },
@@ -115,6 +116,11 @@ impl Studio {
             }),
             Request::ImportAsset { path } => {
                 let asset = media::import(&self.root.join("assets"), &path, None)?;
+                self.store.save_asset(&asset)?;
+                json!(asset)
+            }
+            Request::ImportSound { path } => {
+                let asset = media::import_sound(&self.root.join("assets"), &path, None)?;
                 self.store.save_asset(&asset)?;
                 json!(asset)
             }

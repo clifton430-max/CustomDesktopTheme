@@ -220,7 +220,10 @@ pub fn import(store: &Store, library: &Path, path: &Path) -> Result<Value> {
             }
             let temp: PathBuf = work.join(format!("file.{}", p.ext));
             entry(&mut zip, &p.file(), FILE_LIMIT, &mut File::create(&temp)?)?;
-            let mut asset = media::import(library, &temp, Some(&title(&p.name)))?;
+            let mut asset = match p.kind {
+                Kind::Audio => media::import_sound(library, &temp, Some(&title(&p.name)))?,
+                _ => media::import(library, &temp, Some(&title(&p.name)))?,
+            };
             if p.kind == Kind::Video {
                 added.push(asset.clone()); // so a bad still also cleans up the copied video
                 let mut png = vec![];
@@ -286,9 +289,13 @@ mod tests {
         figure().to_rgb8().save(&src).unwrap();
         let a = media::import(&h.library(), &src, None).unwrap();
         h.store.save_asset(&a).unwrap();
+        let wav = h.dir.path().join("rain.wav");
+        fs::write(&wav, b"RIFF\x24\0\0\0WAVEfmt ").unwrap();
+        let rain = media::import_sound(&h.library(), &wav, None).unwrap();
+        h.store.save_asset(&rain).unwrap();
         let c = h.store.save(Shelf::Characters, &Uuid::new_v4().to_string(), "Girl", &json!({ "assetId": a.id, "recipe": recipe(), "aseprite": { "file": "/Users/someone/girl.aseprite" } })).unwrap();
         let t = h.store.save(Shelf::Themes, &Uuid::new_v4().to_string(), "Night", &json!({
-            "wallpaperId": a.id, "eyesFor": { a.id.clone(): [] }, "companion": { "characterId": c.id },
+            "wallpaperId": a.id, "eyesFor": { a.id.clone(): [] }, "companion": { "characterId": c.id }, "sound": { "mix": [{ "kind": "file", "assetId": rain.id }] },
             "widgets": [{ "kind": "weather", "options": { "place": { "name": "Hometown" } } }],
         })).unwrap();
         let file = h.dir.path().join("night.cdtheme");
@@ -301,7 +308,11 @@ mod tests {
         let (_from, file, old) = exported();
         let to = home();
         let r = import(&to.store, &to.library(), &file).unwrap();
-        let new = r["assets"][0]["id"].as_str().unwrap();
+        let picture = r["assets"].as_array().unwrap().iter().find(|a| a["kind"] == "image").unwrap();
+        let sound = r["assets"].as_array().unwrap().iter().find(|a| a["kind"] == "audio").unwrap();
+        assert_eq!(r["theme"]["doc"]["sound"]["mix"][0]["assetId"], sound["id"]);
+        assert!(Path::new(sound["file"].as_str().unwrap()).is_file());
+        let new = picture["id"].as_str().unwrap();
         assert_ne!(new, old);
         assert_eq!(r["theme"]["doc"]["wallpaperId"], new);
         assert!(r["theme"]["doc"]["eyesFor"].get(new).is_some());
@@ -310,7 +321,7 @@ mod tests {
         assert!(media::still_of(&to.store.asset(new).unwrap()).is_ok());
         // Importing twice makes a second copy rather than overwriting the first.
         import(&to.store, &to.library(), &file).unwrap();
-        assert_eq!((to.store.list(Shelf::Themes).unwrap().len(), to.folders()), (2, 2));
+        assert_eq!((to.store.list(Shelf::Themes).unwrap().len(), to.folders()), (2, 4));
     }
 
     #[test]

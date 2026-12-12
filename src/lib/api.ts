@@ -1,10 +1,11 @@
 /** Typed mirror of `src-tauri/src/api.rs`, plus the few places the shell and a browser differ. */
+import type { Ambience, CharacterVoice } from "../sound/synth";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 
 export interface Swatch { hex: string; share: number }
 export interface Analysis { swatches: Swatch[]; lightness: number; contrast: number; chroma: number; warmth: number }
 export interface Asset {
-  id: string; kind: "image" | "gif" | "video"; name: string; file: string; thumb: string | null;
+  id: string; kind: "image" | "gif" | "video" | "audio"; name: string; file: string; thumb: string | null;
   width: number; height: number; bytes: number; created: number; analysis: Analysis | null;
 }
 
@@ -44,6 +45,15 @@ export interface ThemeDoc {
   widgets?: Widget[];
   layers?: Layer[];
   icons?: ThemeIcon[];
+  sound?: ThemeSound;
+}
+
+export interface ThemeSound {
+  /** Loudness of everything in the background, 0..1. */
+  volume: number;
+  /** Background sounds that play together. A file has an assetId; the others are made by the app. */
+  mix: { id: string; kind: Ambience | "file"; assetId?: string; volume: number }[];
+  character: { voice: CharacterVoice | "file" | null; assetId?: string; volume: number; talks: boolean };
 }
 
 /** The same nine in every theme, matching `SLOTS` in `icons.rs`. */
@@ -146,6 +156,7 @@ export const api = {
     settings: { mode: string | null; activeTheme: string | null };
   }>("load"),
   importAsset: (path: string) => call<Asset>("importAsset", { path }),
+  importSound: (path: string) => call<Asset>("importSound", { path }),
   setStill: (assetId: string, pngBase64: string) => call<Asset>("setStill", { assetId, pngBase64 }),
   deleteAsset: (assetId: string) => call<null>("deleteAsset", { assetId }),
   save: <D,>(shelf: Shelf, id: string | null, name: string, doc: D) =>
@@ -184,7 +195,7 @@ export const api = {
   setAsepritePath: (path: string | null) => call<AsepriteStatus>("setAsepritePath", { path }),
 };
 
-export interface DesktopState { supported: boolean; themeId: string | null }
+export interface DesktopState { supported: boolean; themeId: string | null; muted: boolean; asleep: boolean }
 
 export function listen<T>(event: string, run: (payload: T) => void): () => void {
   if (!native) return () => {};
@@ -195,9 +206,10 @@ export function listen<T>(event: string, run: (payload: T) => void): () => void 
 
 /** The real desktop. A browser has none, so there it reports itself unsupported. */
 export const desktop = {
-  state: () => (native ? invoke<DesktopState>("desktop_state") : Promise.resolve({ supported: false, themeId: null })),
+  state: () => (native ? invoke<DesktopState>("desktop_state") : Promise.resolve<DesktopState>({ supported: false, themeId: null, muted: false, asleep: false })),
   show: (themeId: string) => invoke<null>("desktop_show", { themeId }).catch((e) => { throw new Error(String(e)); }),
   hide: () => invoke<null>("desktop_hide"),
+  mute: (muted: boolean) => invoke<null>("set_muted", { muted }),
   grab: (on: boolean) => invoke<null>("desktop_grab", { on }),
   onChange: (run: (s: DesktopState) => void) => listen("desktop-changed", run),
   onCursor: (run: (x: number, y: number) => void) => listen<[number, number]>("cursor", ([x, y]) => run(x, y)),
@@ -219,6 +231,7 @@ export const THEME_FILE = "cdtheme";
 
 /** Returns paths the native side can read. */
 export const pickMedia = () => pickFiles("Pictures and video", MEDIA);
+export const pickSounds = () => pickFiles("Sounds", ["mp3", "m4a", "wav", "ogg", "flac"]);
 export const pickAnimations = () => pickFiles("Animations", ["aseprite", "ase", "json", "gif"]);
 export const pickThemes = () => pickFiles("Themes", [THEME_FILE, "zip"]);
 

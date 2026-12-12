@@ -1,13 +1,13 @@
 import { create } from "zustand";
 import {
   api, captureStill, fileUrl, pickSave, reveal, THEME_FILE,
-  type Asset, type Character, type CharacterDoc, type Entry, type Motion, type Recipe, type Shelf, type Theme, type ThemeDoc,
+  type Asset, type Character, type CharacterDoc, type Entry, type Motion, type Recipe, type Shelf, type Theme, type ThemeDoc, type ThemeSound,
 } from "./lib/api";
 import type { Mode } from "./design/skin";
 import { pictureLayer } from "./layers/model";
-import { normalizeCharacter, normalizeTheme } from "./lib/normalize";
+import { normalizeCharacter, normalizeTheme, QUIET } from "./lib/normalize";
 
-export type View = "home" | "creator" | "character" | "widgets" | "editor" | "icons" | "library" | "settings";
+export type View = "home" | "creator" | "character" | "widgets" | "editor" | "icons" | "sounds" | "library" | "settings";
 export interface Toast { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }
 
 interface State {
@@ -16,7 +16,9 @@ interface State {
   view: View;
   themes: Theme[];
   characters: Character[];
+  /** Pictures and videos. */
   assets: Asset[];
+  sounds: Asset[];
   activeId: string | null;
   characterId: string | null;
   mode: Mode;
@@ -26,7 +28,7 @@ interface State {
 }
 
 export const useStudio = create<State>(() => ({
-  ready: false, failed: null, view: "home", themes: [], characters: [], assets: [], activeId: null, characterId: null,
+  ready: false, failed: null, view: "home", themes: [], characters: [], assets: [], sounds: [], activeId: null, characterId: null,
   mode: "picture", importing: null, saving: false, toasts: [],
 }));
 
@@ -44,6 +46,7 @@ export function say(text: string, opts: { bad?: boolean; action?: Toast["action"
   setTimeout(() => dismiss(toast.id), toast.bad || toast.action ? 9000 : 4000);
 }
 export const dismiss = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+const apart = (all: Asset[]) => ({ assets: all.filter((a) => a.kind !== "audio"), sounds: all.filter((a) => a.kind === "audio") });
 const complain = (e: unknown) => say(e instanceof Error ? e.message : String(e), { bad: true });
 
 /** Runs an action and reports a failure instead of losing it. */
@@ -60,7 +63,7 @@ export async function load() {
     data.themes = data.themes.map((t) => ({ ...t, doc: normalizeTheme(t.doc) }));
     data.characters = data.characters.map((c) => ({ ...c, doc: normalizeCharacter(c.doc) }));
     const activeId = data.themes.some((t) => t.id === settings.activeTheme) ? settings.activeTheme : data.themes[0]?.id ?? null;
-    set({ ...data, activeId, characterId: data.characters[0]?.id ?? null, mode: (settings.mode as Mode) ?? "picture", ready: true });
+    set({ ...data, ...apart(data.assets), activeId, characterId: data.characters[0]?.id ?? null, mode: (settings.mode as Mode) ?? "picture", ready: true });
   } catch (e) {
     set({ failed: e instanceof Error ? e.message : String(e) });
   }
@@ -220,7 +223,7 @@ export async function importThemes(paths: string[]) {
       const r = await api.importTheme(path);
       const theme: Theme = { ...r.theme, doc: normalizeTheme(r.theme.doc) };
       const characters = r.characters.map((c) => ({ ...c, doc: normalizeCharacter(c.doc) }));
-      set((s) => ({ themes: [theme, ...s.themes], characters: [...characters, ...s.characters], assets: [...r.assets, ...s.assets] }));
+      set((s) => ({ themes: [theme, ...s.themes], characters: [...characters, ...s.characters], assets: [...apart(r.assets).assets, ...s.assets], sounds: [...apart(r.assets).sounds, ...s.sounds] }));
       last = theme;
     });
   }
@@ -237,10 +240,27 @@ export async function exportTheme(theme: Theme) {
   }
 }
 
+/** Adds sound files to the library. */
+export async function importSounds(paths: string[]): Promise<Asset[]> {
+  const added: Asset[] = [];
+  for (const path of paths) await attempt(async () => { added.push(await api.importSound(path)); });
+  set((s) => ({ sounds: [...added, ...s.sounds] }));
+  return added;
+}
+
+export const fileSound = (a: Asset): ThemeSound["mix"][number] => ({ id: crypto.randomUUID(), kind: "file", assetId: a.id, volume: 0.7 });
+
 /** Uploads land wherever the person is working. */
 export async function receive(paths: string[]) {
   const themes = paths.filter((p) => p.toLowerCase().endsWith(`.${THEME_FILE}`));
   if (themes.length) { if (!get().importing) await importThemes(themes); return; }
+  const audio = paths.filter((p) => /\.(mp3|m4a|wav|ogg|flac)$/i.test(p)), active = activeTheme(get());
+  if (audio.length) {
+    if (!active) { say("Open a theme first, then add sounds to it", { bad: true }); return; }
+    const added = await importSounds(audio), sound = activeTheme(get())?.doc.sound ?? QUIET;
+    if (added.length) { editTheme(active.id, { sound: { ...sound, mix: [...sound.mix, ...added.map(fileSound)] } }); go("sounds"); }
+    return;
+  }
   if (!paths.length || get().importing) return;
   const startedIn = get().view, theme = activeTheme(get());
   const assets = await importPaths(paths);

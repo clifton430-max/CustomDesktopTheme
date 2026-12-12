@@ -5,6 +5,7 @@ src/                    React UI
   lib/api.ts            typed calls to the native side; shell/browser differences
   store.ts              app state, autosave, uploads
   design/skin.ts        picture measurements -> colors, lettering, corners
+  sound/                synth.ts makes every built-in sound; player.ts plays a theme's mix
   stage/                live wallpaper (WebGL) and sprite playback; no studio knowledge
   layers/               the backdrop: wallpaper adjustments, layers, effects and their camera motion
   widgets/              widget kinds, their live data and how they look; used by studio and desktop
@@ -61,6 +62,12 @@ src-tauri/examples/bridge.rs   development only
 **Frame strips are never overwritten.** Each save in the editor adds a new picture and then removes the one before, so Cancel, copies of a character and other themes keep what they point to.
 
 **Coming back from Aseprite compares pixels.** A clip that looks the same stays generated and keeps its sliders. The file's path names a folder on this computer, so exporting a theme removes it.
+
+**Built-in sounds are arithmetic.** `sound/synth.ts` is pure and seeded, so tests measure loudness, clipping and the loop seam. Add a sound there and to `SoundStudio.tsx`.
+
+**Short sound files are decoded whole, long ones streamed.** WebKit leaves about half a second of silence when it repeats a stream. A watchdog restarts streams that stall. Test sound in the packaged app as well as a browser: they differ.
+
+**The widgets window plays the background,** because there is exactly one of it however many screens there are.
 
 ## Where the next stages attach
 

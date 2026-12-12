@@ -6,7 +6,8 @@ import { VOICES } from "../design/skin";
 import { EFFECTS, PLAIN } from "../layers/model";
 import { KINDS, makeWidget } from "../widgets/model";
 import { SLOTS } from "./api";
-import type { Adjust, CharacterDoc, Clip, Eye, Layer, LayerOptions, Motion, ThemeDoc, Widget, WidgetKind } from "./api";
+import { AMBIENCE, VOICES_OF } from "../sound/synth";
+import type { Adjust, CharacterDoc, Clip, Eye, Layer, LayerOptions, Motion, ThemeDoc, ThemeSound, Widget, WidgetKind } from "./api";
 
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {});
@@ -78,6 +79,22 @@ function widget(v: unknown): Widget | null {
   } as Widget;
 }
 
+export const QUIET: ThemeSound = { volume: 0.5, mix: [], character: { voice: null, volume: 0.5, talks: false } };
+
+function sound(v: unknown): ThemeSound {
+  const s = obj(v), c = obj(s.character), assetId = id(c.assetId);
+  const voice = one(c.voice, [...VOICES_OF, "file"] as const, "file");
+  return {
+    volume: num(s.volume, 0, 1, QUIET.volume),
+    mix: arr(s.mix, 12).map(obj).flatMap((m): ThemeSound["mix"] => {
+      const base = { id: id(m.id) ?? crypto.randomUUID(), volume: num(m.volume, 0, 1, 0.6) }, file = id(m.assetId);
+      if (m.kind === "file") return file ? [{ ...base, kind: "file", assetId: file }] : [];
+      return AMBIENCE.includes(m.kind as never) ? [{ ...base, kind: m.kind as (typeof AMBIENCE)[number] }] : [];
+    }),
+    character: { voice: voice === c.voice && (voice !== "file" || assetId) ? voice : null, ...(assetId && { assetId }), volume: num(c.volume, 0, 1, 0.5), talks: flag(c.talks, false) },
+  };
+}
+
 export function normalizeTheme(raw: unknown): ThemeDoc {
   const d = obj(raw), scene = obj(d.scene), look = obj(d.look), c = obj(d.companion);
   const ids = (v: unknown) => [...new Set(arr(v).map(id).filter((x): x is string => !!x))];
@@ -94,6 +111,7 @@ export function normalizeTheme(raw: unknown): ThemeDoc {
     } : null,
     collection: str(d.collection, 40), generated: ids(d.generated),
     eyesFor: Object.fromEntries(Object.entries(obj(d.eyesFor)).slice(0, 200).map(([k, v]) => [k, eyes(v)])),
+    ...(d.sound ? { sound: sound(d.sound) } : {}),
     widgets: known(arr(d.widgets, 60).map(widget)), layers: known(arr(d.layers, 60).map(layer)),
     icons: SLOTS.flatMap((slot) => {
       const assetId = id(arr(d.icons, 40).map(obj).find((i) => i.slot === slot)?.assetId);

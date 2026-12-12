@@ -42,6 +42,8 @@ Widgets sit just above the icons, on the main screen. Buttons and checkboxes wor
 
 **Icons** puts themed icons on folders you choose. A folder's earlier icon is kept and comes back with **Restore all folders**; do that before deleting the app. Apps and system folders are left alone, because changing them can break them.
 
+**Sounds** gives each theme a background mix: rain, fireplace, wind, waves, night, a music box, and your own files. They are made by the app, so there are no recordings to license. Your character can make a noise when clicked and babble when it speaks. Sounds play only while the theme is on the desktop, stop when the display sleeps, and can be muted from the menu bar.
+
 Closing the studio leaves the theme running; the eyes in the menu bar bring the studio back or take the theme off. The Mac's own wallpaper setting is never changed, so quitting restores it. **Open at login** is in Settings.
 
 ## Status
@@ -54,12 +56,14 @@ Closing the studio leaves the theme running; the eyes in the menu bar bring the 
 | Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, frame editor (pencil, eraser, fill, move, timing, undo), PNG/JSON/GIF/`.aseprite` export, edit in Aseprite and bring the changes back, open sprite sheets and GIFs | Selecting and copying part of a frame |
 | Library | Search, rename, duplicate, delete, collections, preview, save a theme as one file and open it elsewhere ([format](docs/THEME_FORMAT.md)) | |
 | Icons | Nine folder icons per theme, illustrated by ChatGPT or drawn instantly in the theme's colors; put on real folders, updated when the theme changes, fully restorable | Single icons from your own pictures, app icons |
+| Sounds | Six built-in background sounds to mix, your own files, character noises and babble, mute | |
 | Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, restore on launch, menu bar item, open at login | Per-screen themes and widgets |
-| Desktop on Windows | | Everything (`src-tauri/src/desktop/` has the seam) |
 | Theme Editor | Picture, text, shape and effect layers with depth; drag, resize, turn, reorder, hide, lock; wallpaper adjustments; layers drawn by ChatGPT; undo and redo | Grouping, selecting several layers |
 | Widget Studio | Clock, calendar, weather, music, to-do, countdown, system, speech, note; drag to arrange, undo and redo, full styling, lines written by ChatGPT | Album art, picture widget |
 
 macOS has no supported way for an app to change the system cursor, so cursor themes aren't planned for the Mac.
+
+Very low quality sound files (8 kHz, like old voice recordings) longer than two minutes are silent on the Mac, because of its web engine.
 
 GIF wallpapers show their first frame; GIFs added as layers move. Falling petals and other effects keep the processor working while they show, around 15 to 20% of one core. Video playback depends on the formats the operating system supports.
 

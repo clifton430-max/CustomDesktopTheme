@@ -1,7 +1,7 @@
 import {
   Check, Cloud, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, MoonStars, Pause, Play, SkipBack, SkipForward, Sun, type Icon,
 } from "@phosphor-icons/react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type WidgetKind, type WidgetOptions } from "../lib/api";
 import { useNow, usePolled, useTodos } from "./live";
 import { daysUntil, monthGrid } from "./model";
@@ -169,7 +169,7 @@ function Note({ options: o }: Props<"note">) {
 }
 
 /** Shows a line for a while, then stays quiet until the next one. In the studio it never goes quiet. */
-export function Dialogue({ options: o, always }: Props<"dialogue"> & { always?: boolean }) {
+export function Dialogue({ options: o, always, onSay }: Props<"dialogue"> & { always?: boolean; onSay?: (line: string) => void }) {
   const [said, say] = useState<{ n: number; on: boolean }>({ n: 0, on: true });
   const lines = o.lines.filter((l) => l.trim());
   useEffect(() => {
@@ -179,8 +179,11 @@ export function Dialogue({ options: o, always }: Props<"dialogue"> & { always?: 
       said.on ? 9000 : o.minutes * 60_000);
     return () => clearTimeout(timer);
   }, [said, always, o.minutes, lines.length]);
+  const line = lines[said.n % lines.length], tell = useRef(onSay);
+  tell.current = onSay;
+  useEffect(() => { if (said.on && line) tell.current?.(line); }, [said, line]);
   if (!always && (!said.on || !lines.length)) return null;
-  return <p key={said.n} className="rise max-w-64 text-lg leading-snug">{lines[said.n % lines.length] ?? "Add some lines for your character."}</p>;
+  return <p key={said.n} className="rise max-w-64 text-lg leading-snug">{line ?? "Add some lines for your character."}</p>;
 }
 
 export const CONTENT: { [K in Exclude<WidgetKind, "dialogue">]: (p: Props<K>) => ReactNode } = {

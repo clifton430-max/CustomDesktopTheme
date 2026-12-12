@@ -28,14 +28,14 @@ export function IconButton({ label, className, children, ...rest }: ButtonHTMLAt
   );
 }
 
-export function Slider({ label, value, min, max, step = 0.01, show, onChange }: {
-  label: string; value: number; min: number; max: number; step?: number; show?: (v: number) => string; onChange: (v: number) => void;
+export function Slider({ label, name, value, min, max, step = 0.01, show, onChange }: {
+  label: string; name?: string; value: number; min: number; max: number; step?: number; show?: (v: number) => string; onChange: (v: number) => void;
 }) {
   const fill = { "--fill": `${((value - min) / (max - min)) * 100}%` } as CSSProperties;
   return (
     <label className="block">
       <span className="flex justify-between gap-3"><span>{label}</span><span className="text-muted [font-variant-numeric:lining-nums_tabular-nums]">{show ? show(value) : value}</span></span>
-      <input type="range" style={fill} {...{ min, max, step, value }} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" aria-label={name} style={fill} {...{ min, max, step, value }} onChange={(e) => onChange(Number(e.target.value))} />
     </label>
   );
 }

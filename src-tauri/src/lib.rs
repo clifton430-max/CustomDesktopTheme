@@ -18,7 +18,7 @@ use api::{Request, Studio};
 use desktop::Desktop;
 use std::sync::Arc;
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem},
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
@@ -63,6 +63,23 @@ async fn studio(
     Ok(value)
 }
 
+/// The check mark in the menu bar, kept in step with the studio's own switch.
+struct MuteItem(CheckMenuItem<tauri::Wry>);
+
+#[tauri::command]
+async fn set_muted(app: AppHandle, muted: bool) -> Result<(), String> {
+    mute(&app, muted)
+}
+
+fn mute(app: &AppHandle, muted: bool) -> Result<(), String> {
+    app.state::<Arc<Studio>>().set_setting(desktop::MUTED, muted.then_some("yes")).map_err(|e| format!("{e:#}"))?;
+    if let Some(item) = app.try_state::<MuteItem>() {
+        item.0.set_checked(muted).ok();
+    }
+    desktop::announce(app);
+    Ok(())
+}
+
 fn open_studio(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         w.show().ok();
@@ -74,21 +91,26 @@ fn open_studio(app: &AppHandle) {
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Studio", true, None::<&str>)?;
     let clear = MenuItem::with_id(app, "clear", "Take Theme Off Desktop", true, None::<&str>)?;
+    let silent = CheckMenuItem::with_id(app, "mute", "Mute Sounds", true, desktop::muted(app), None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     TrayIconBuilder::with_id("main")
         .icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?)
         .tooltip("CustomDesktopTheme")
-        .menu(&Menu::with_items(app, &[&open, &clear, &quit])?)
+        .menu(&Menu::with_items(app, &[&open, &silent, &clear, &quit])?)
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => open_studio(app),
             "clear" => {
                 desktop::hide(app);
                 open_studio(app);
             }
+            "mute" => {
+                mute(app, !desktop::muted(app)).ok();
+            }
             "quit" => app.exit(0),
             _ => {}
         })
         .build(app)?;
+    app.manage(MuteItem(silent));
     Ok(())
 }
 
@@ -132,6 +154,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             studio,
+            set_muted,
             desktop::desktop_state,
             desktop::desktop_show,
             desktop::desktop_hide,

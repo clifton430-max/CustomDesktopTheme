@@ -10,6 +10,7 @@ unsafe extern "C" {
     fn CGWindowLevelForKey(key: i32) -> i32;
     fn CGMainDisplayID() -> u32;
     fn CGDisplayPixelsHigh(display: u32) -> usize;
+    fn CGDisplayIsAsleep(display: u32) -> u32;
 }
 const DESKTOP: i32 = 2; // kCGDesktopWindowLevelKey: above the system wallpaper, below the icons
 const FLOATING: i32 = 5; // kCGFloatingWindowLevelKey
@@ -44,4 +45,9 @@ pub fn cursor() -> (f64, f64) {
     // SAFETY: both calls are thread-safe queries without arguments that can be invalid.
     let height = unsafe { CGDisplayPixelsHigh(CGMainDisplayID()) } as f64;
     (p.x, height - p.y)
+}
+
+pub fn asleep() -> bool {
+    // SAFETY: both are thread-safe queries without arguments that can be invalid.
+    unsafe { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
 }

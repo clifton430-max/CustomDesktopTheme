@@ -6,7 +6,7 @@ use crate::analysis::{analyze, Analysis};
 use anyhow::{bail, Context, Result};
 use image::{metadata::Orientation, DynamicImage, ImageDecoder, ImageReader};
 use serde::{Deserialize, Serialize};
-use std::{fs, io::BufWriter, path::Path};
+use std::{fs, io::{BufWriter, Read}, path::Path};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -14,6 +14,7 @@ pub enum Kind {
     Image,
     Gif,
     Video,
+    Audio,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,6 +40,7 @@ pub fn kind_of(path: &Path) -> Result<Kind> {
         "png" | "jpg" | "jpeg" | "webp" | "bmp" => Kind::Image,
         "gif" => Kind::Gif,
         "mp4" | "mov" | "m4v" | "webm" => Kind::Video,
+        "mp3" | "m4a" | "wav" | "ogg" | "flac" => Kind::Audio,
         _ => bail!("Use PNG, JPG, WebP, BMP, GIF, MP4, MOV or WebM files"),
     })
 }
@@ -91,6 +93,9 @@ pub fn without_metadata(jpeg: &[u8]) -> Vec<u8> {
 pub fn import(library: &Path, source: &Path, name: Option<&str>) -> Result<Asset> {
     let name = name.or(source.file_name().and_then(|n| n.to_str())).unwrap_or("Untitled").to_string();
     let kind = kind_of(source).with_context(|| format!("Can't add {name}"))?;
+    if kind == Kind::Audio {
+        bail!("{name} is a sound. Add it in Sounds");
+    }
     let id = uuid::Uuid::new_v4().to_string();
     // Decode before touching the library so a bad file leaves nothing behind.
     let picture = match kind {
@@ -128,6 +133,34 @@ pub fn import(library: &Path, source: &Path, name: Option<&str>) -> Result<Asset
     Ok(asset)
 }
 
+/// Adds a sound file. Only its first bytes are checked; the webview decodes it when it plays.
+pub fn import_sound(library: &Path, source: &Path, name: Option<&str>) -> Result<Asset> {
+    let name = name.or(source.file_name().and_then(|n| n.to_str())).unwrap_or("Sound").to_string();
+    if !kind_of(source).is_ok_and(|k| k == Kind::Audio) {
+        bail!("Can't add {name}: use MP3, M4A, WAV, OGG or FLAC files");
+    }
+    let bytes = fs::metadata(source)?.len();
+    if bytes > 200 << 20 {
+        bail!("{name} is too large. Sounds can be up to 200 MB");
+    }
+    let mut head = vec![];
+    fs::File::open(source)?.take(16).read_to_end(&mut head)?;
+    let known = head.starts_with(b"ID3") || head.starts_with(b"OggS") || head.starts_with(b"fLaC")
+        || head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WAVE")
+        || head.get(4..8) == Some(b"ftyp")
+        || head.len() > 1 && head[0] == 0xFF && head[1] & 0xE0 == 0xE0;
+    if !known {
+        bail!("Can't add {name}: this file is damaged or isn't really a sound");
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    let dir = library.join(&id);
+    fs::create_dir_all(&dir)?;
+    let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("bin").to_lowercase();
+    let file = dir.join(format!("original.{ext}"));
+    fs::copy(source, &file).with_context(|| format!("Can't copy {name}"))?;
+    Ok(Asset { id, kind: Kind::Audio, name, file: file.to_string_lossy().into(), thumb: None, width: 0, height: 0, bytes, created: crate::store::now(), analysis: None })
+}
+
 /// Saves the preview and measurements derived from one still frame.
 pub fn attach_still(asset: &mut Asset, still: &DynamicImage) -> Result<()> {
     let path = Path::new(&asset.file).with_file_name("thumb.png");
@@ -144,6 +177,7 @@ pub fn attach_still(asset: &mut Asset, still: &DynamicImage) -> Result<()> {
 /// The still frame that pixel work should read from.
 pub fn still_of(asset: &Asset) -> Result<DynamicImage> {
     match asset.kind {
+        Kind::Audio => bail!("{} is a sound, not a picture", asset.name),
         Kind::Video => decode(&Path::new(&asset.file).with_file_name("still.png")),
         _ => decode(Path::new(&asset.file)),
     }
@@ -179,6 +213,20 @@ mod tests {
         assert!(!stored.windows(4).any(|w| w == b"Exif"));
         let top = decode(Path::new(&a.file)).unwrap().to_rgb8().get_pixel(20, 10).0;
         assert!(top[0] > 150 && top[2] < 90, "{top:?}");
+    }
+
+    #[test]
+    fn sounds_are_checked_and_kept_apart_from_pictures() {
+        let dir = tempfile::tempdir().unwrap();
+        let (good, fake) = (dir.path().join("rain.wav"), dir.path().join("fake.mp3"));
+        fs::write(&good, b"RIFF\x24\0\0\0WAVEfmt ").unwrap();
+        fs::write(&fake, b"<html>").unwrap();
+        let library = dir.path().join("lib");
+        fs::create_dir(&library).unwrap();
+        assert_eq!(import_sound(&library, &good, None).unwrap().kind, Kind::Audio);
+        assert!(import_sound(&library, &fake, None).is_err());
+        assert!(import(&library, &good, None).unwrap_err().to_string().contains("Add it in Sounds"));
+        assert_eq!(fs::read_dir(&library).unwrap().count(), 1);
     }
 
     #[test]

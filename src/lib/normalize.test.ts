@@ -10,8 +10,10 @@ describe("stored documents", () => {
       references: ["a"], wallpaperId: "a", paletteId: "a", scene: { camera: 1, reach: 0.4, eyes: [{ x: 0.4, y: 0.5, rx: 0.03, ry: 0.05 }], adjust: { brightness: 0.8, contrast: 1, saturation: 1, blur: 2, vignette: 0.4, tint: "#112233", tintAmount: 0.2 } },
       companion: { characterId: "c", clip: 1, side: "left", scale: 3, roam: false },
       widgets: (Object.keys(KINDS) as WidgetKind[]).map((k) => makeWidget(k)), layers: [textLayer(), effectLayer()], icons: [{ slot: "folder", assetId: "a" }, { slot: "music", assetId: "b" }],
+      sound: { volume: 0.3, mix: [{ id: "1", kind: "rain", volume: 0.5 }, { id: "2", kind: "file", assetId: "s", volume: 1 }, { id: "3", kind: "drill" }, { id: "4", kind: "file" }], character: { voice: "bell", volume: 0.4, talks: true } },
     });
     expect(normalizeTheme(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+    expect(doc.sound!.mix.map((m) => m.kind)).toEqual(["rain", "file"]);
     expect(doc.widgets).toHaveLength(9);
     expect(doc.layers).toHaveLength(2);
   });
