@@ -9,6 +9,7 @@ import { activeTheme, assetById, useStudio } from "../store";
 import { KINDS, makeWidget, starterSet } from "../widgets/model";
 import { useThemeSkin } from "../widgets/WidgetView";
 import { DesktopButton } from "./DesktopButton";
+import { ResultBar } from "./skills/ResultBar";
 import { ScreenCanvas } from "./ScreenCanvas";
 import { typing, useHistory } from "./useHistory";
 import { Options, Style } from "./WidgetPanels";
@@ -78,6 +79,7 @@ function Workspace({ theme }: { theme: Theme }) {
           <IconButton label="Redo" disabled={!canRedo} onClick={redo}><ArrowClockwise size={18} /></IconButton>
           <p className="truncate pl-2 text-muted">{widgets.length ? "Drag to arrange. Arrow keys nudge." : "This is your screen at its real proportions."}</p>
           <span className="flex-1" />
+          {widgets.length > 0 && <ResultBar result={selected ? { kind: "widget", theme, widget: selected } : { kind: "layout", theme }} />}
           <DesktopButton theme={theme} />
         </div>
       </div>

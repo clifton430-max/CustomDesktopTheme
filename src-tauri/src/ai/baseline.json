@@ -1,0 +1,52 @@
+[
+  {
+    "call": "ask",
+    "images": 1,
+    "prompt": "Study the attached reference pictures and plan a coordinated desktop theme.\nThe person's brief, which wins over the references where they differ:\n<brief>\nNo brief was given. Stay close to the references.\n</brief>\n\nThe wallpaper and the small desktop companion are made separately. A request about one, such as pixel art for the companion, must not change the other.\n\nReturn:\n- name: two or three evocative words, no punctuation.\n- character: the main character's lasting features (hair, eyes, horns or ears, outfit, colors), precise enough to redraw them. Empty if there is no character and the brief doesn't ask for one.\n- style: the wallpaper's line work, shading, texture and rendering. Follow the references unless the brief asks for another wallpaper style.\n- scene: what the wallpaper shows, where, its light, palette and mood.\n- companion: who or what the small desktop companion is. Use the character, or if there is none, a creature that belongs in this world."
+  },
+  {
+    "call": "draw",
+    "images": 0,
+    "prompt": "A desktop wallpaper, landscape 16:10, highest available resolution.\nScene: bar\nCharacter: pink hair. Show them looking at the viewer with large, unobstructed irises and visible eye whites, right of center, seen from the chest up unless the brief says otherwise.\nStyle: ink. Match the references.\nKeep the left third quiet and low in contrast for desktop icons. Fill the whole frame to every edge. No text, numbers, interface, border or watermark."
+  },
+  {
+    "call": "ask",
+    "images": 1,
+    "prompt": "Find the irises in this picture so they can be animated. For the main character only, give the ellipse that tightly fits each visible iris including its pupil: center x and horizontal radius rx as fractions of the picture's width, center y and vertical radius ry as fractions of its height. Return an empty list if there are no open eyes."
+  },
+  {
+    "call": "draw",
+    "images": 0,
+    "prompt": "A pose sheet on a genuinely transparent background: six poses of ONE identical full-body chibi pixel-art character, in a strict grid of 3 columns by 2 rows with equal cells, wide empty gaps, and nothing crossing between cells. Same size, proportions, outfit and colors in every pose, and the same ground line within each row. All face three-quarter right.\nCharacter: her. pink hair\nTop row: 1 standing relaxed, eyes open; 2 the same standing pose with eyes closed; 3 walking, left leg forward.\nBottom row: 4 walking, right leg forward; 5 jumping happily; 6 curled up asleep on the ground.\nCrisp pixel edges, dark outline, limited palette. No text, labels, shadows, floor or grid lines."
+  },
+  {
+    "call": "draw",
+    "images": 1,
+    "prompt": "One separate piece of artwork on a genuinely transparent background, to be layered over the attached desktop wallpaper: a black cat\nMatch the wallpaper's line work, shading, palette and light. Show the whole piece with a small empty margin. No background, floor, shadow on the ground, frame, text or watermark."
+  },
+  {
+    "call": "draw",
+    "images": 1,
+    "prompt": "A sheet of nine desktop folder icons on a genuinely transparent background, square picture, in a strict grid of 3 columns by 3 rows with equal cells, wide empty gaps, and nothing crossing between cells. They are one family: the same folder seen from the same angle at the same size, each with one bold emblem on its front.\nTake the palette, materials, line work and mood from the attached wallpaper, and let its details decorate the folder itself.\nWishes: little horns\nEmblems, left to right, top to bottom: 1 plain, with only a small ornament; 2 a sheet of paper; 3 a framed landscape; 4 a musical note; 5 a play triangle; 6 an arrow pointing down; 7 a wrench; 8 a game controller; 9 a heart.\nEach must be recognizable when it is tiny: thick shapes, strong contrast between emblem and folder, a clear outline. No text, letters, labels, shadows outside the folder, background or grid lines."
+  },
+  {
+    "call": "ask",
+    "images": 1,
+    "prompt": "Study the attached reference pictures and plan a coordinated desktop theme.\nThe person's brief, which wins over the references where they differ:\n<brief>\nDark gothic pink\n</brief>\n\nThe wallpaper and the small desktop companion are made separately. A request about one, such as pixel art for the companion, must not change the other.\n\nReturn:\n- name: two or three evocative words, no punctuation.\n- character: the main character's lasting features (hair, eyes, horns or ears, outfit, colors), precise enough to redraw them. Empty if there is no character and the brief doesn't ask for one.\n- style: the wallpaper's line work, shading, texture and rendering. Follow the references unless the brief asks for another wallpaper style.\n- scene: what the wallpaper shows, where, its light, palette and mood.\n- companion: who or what the small desktop companion is. Use the character, or if there is none, a creature that belongs in this world."
+  },
+  {
+    "call": "draw",
+    "images": 0,
+    "prompt": "A desktop wallpaper, landscape 16:9, highest available resolution.\nScene: bar\nCharacter: pink hair. Show them looking at the viewer with large, unobstructed irises and visible eye whites, right of center, seen from the chest up unless the brief says otherwise.\nStyle: ink. Match the references.\nKeep the left third quiet and low in contrast for desktop icons. Fill the whole frame to every edge. No text, numbers, interface, border or watermark."
+  },
+  {
+    "call": "ask",
+    "images": 1,
+    "prompt": "Find the irises in this picture so they can be animated. For the main character only, give the ellipse that tightly fits each visible iris including its pupil: center x and horizontal radius rx as fractions of the picture's width, center y and vertical radius ry as fractions of its height. Return an empty list if there are no open eyes."
+  },
+  {
+    "call": "draw",
+    "images": 0,
+    "prompt": "A pose sheet on a genuinely transparent background: six poses of ONE identical full-body chibi pixel-art character, in a strict grid of 3 columns by 2 rows with equal cells, wide empty gaps, and nothing crossing between cells. Same size, proportions, outfit and colors in every pose, and the same ground line within each row. All face three-quarter right.\nCharacter: her. pink hair\nTop row: 1 standing relaxed, eyes open; 2 the same standing pose with eyes closed; 3 walking, left leg forward.\nBottom row: 4 walking, right leg forward; 5 jumping happily; 6 curled up asleep on the ground.\nCrisp pixel edges, dark outline, limited palette. No text, labels, shadows, floor or grid lines."
+  }
+]

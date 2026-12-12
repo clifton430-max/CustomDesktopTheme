@@ -11,12 +11,14 @@ pub mod desktop;
 pub mod icons;
 pub mod live;
 pub mod media;
+pub mod skillfile;
 pub mod sprite;
 pub mod store;
 
 use api::{Request, Studio};
 use desktop::Desktop;
 use std::sync::Arc;
+use store::Shelf;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::TrayIconBuilder,
@@ -35,7 +37,8 @@ async fn studio(
     request: Request,
 ) -> Result<serde_json::Value, String> {
     let studio = state.inner().clone();
-    let changed = matches!(request, Request::SaveRecord { .. } | Request::DeleteRecord { .. });
+    // Skills, memories and records don't change what the desktop shows.
+    let changed = matches!(request, Request::SaveRecord { shelf: Shelf::Themes | Shelf::Characters, .. } | Request::DeleteRecord { shelf: Shelf::Themes | Shelf::Characters, .. });
     let todos = matches!(request, Request::Todos { change: Some(_) });
     let signing_in = matches!(request, Request::AiSignIn);
     let gone = match &request {
@@ -158,7 +161,8 @@ pub fn run() {
             desktop::desktop_state,
             desktop::desktop_show,
             desktop::desktop_hide,
-            desktop::desktop_grab
+            desktop::desktop_grab,
+            desktop::desktop_front
         ])
         .build(tauri::generate_context!())
         .expect("error while starting the studio")

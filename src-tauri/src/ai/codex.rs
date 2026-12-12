@@ -27,6 +27,7 @@ use std::{
 const LIST: Duration = Duration::from_secs(10);
 const REPLY: Duration = Duration::from_secs(30);
 const TURN: Duration = Duration::from_secs(6 * 60);
+const EFFORT: &str = "low";
 const DISABLED: [&str; 11] = [
     "shell_tool", "unified_exec", "plugins", "apps", "multi_agent", "memories", "hooks",
     "browser_use", "computer_use", "skill_mcp_dependency_install", "goals",
@@ -113,6 +114,7 @@ struct Client {
     held: Vec<Value>,
     next: u64,
     stop: Arc<AtomicBool>,
+    version: Option<String>,
 }
 
 impl Drop for Client {
@@ -146,11 +148,12 @@ impl Client {
                 }
             }
         });
-        let mut c = Self { child, input, lines, held: vec![], next: 0, stop };
-        c.call("initialize", json!({
+        let mut c = Self { child, input, lines, held: vec![], next: 0, stop, version: None };
+        let hello = c.call("initialize", json!({
             "clientInfo": { "name": "custom_desktop_theme", "title": "CustomDesktopTheme", "version": env!("CARGO_PKG_VERSION") },
             "capabilities": null,
         }))?;
+        c.version = hello["userAgent"].as_str().map(Into::into);
         c.write(json!({ "method": "initialized" }))?;
         Ok(c)
     }
@@ -251,12 +254,17 @@ impl Provider for Codex {
         }
         let dir = std::env::temp_dir().join(format!("cdt-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir)?;
-        let thread = client.call("thread/start", json!({
+        let started = client.call("thread/start", json!({
             "cwd": dir, "ephemeral": true, "sandbox": "read-only", "approvalPolicy": "never",
             "developerInstructions": ROLE,
         }))?;
-        let thread = thread["thread"]["id"].as_str().context("ChatGPT didn't start a session")?.to_string();
-        Ok(Box::new(Thread { client, thread, dir }))
+        let thread = started["thread"]["id"].as_str().context("ChatGPT didn't start a session")?.to_string();
+        let about = json!({
+            "provider": "ChatGPT, through Codex", "model": started["model"], "effort": EFFORT, "software": client.version,
+            // Codex picks the image model itself and reports neither its name nor a seed.
+            "imageModel": null, "seed": null,
+        });
+        Ok(Box::new(Thread { client, thread, dir, about, revised: None }))
     }
 }
 
@@ -264,6 +272,8 @@ struct Thread {
     client: Client,
     thread: String,
     dir: PathBuf,
+    about: Value,
+    revised: Option<String>,
 }
 
 impl Drop for Thread {
@@ -276,13 +286,14 @@ impl Drop for Thread {
 struct Outcome {
     text: String,
     picture: Option<PathBuf>,
+    revised: Option<String>,
 }
 
 impl Thread {
     fn turn(&mut self, prompt: &str, images: &[PathBuf], schema: Option<Value>) -> Result<Outcome> {
         let mut input = vec![json!({ "type": "text", "text": prompt, "text_elements": [] })];
         input.extend(images.iter().map(|p| json!({ "type": "localImage", "path": p })));
-        let mut params = json!({ "threadId": self.thread, "input": input, "effort": "low" });
+        let mut params = json!({ "threadId": self.thread, "input": input, "effort": EFFORT });
         if let Some(s) = schema {
             params["outputSchema"] = s;
         }
@@ -314,6 +325,7 @@ fn read(m: &Value, out: &mut Outcome) -> Result<bool> {
                 }
                 if let Some(p) = item["savedPath"].as_str() {
                     out.picture = Some(p.into());
+                    out.revised = item["revisedPrompt"].as_str().map(Into::into);
                 }
             }
             "agentMessage" if m["method"] == "item/completed" => {
@@ -362,9 +374,18 @@ impl Session for Thread {
         serde_json::from_str(&out.text).context("ChatGPT's answer wasn't usable. Try again")
     }
 
+    fn revised(&self) -> Option<String> {
+        self.revised.clone()
+    }
+
+    fn about(&self) -> Value {
+        self.about.clone()
+    }
+
     fn draw(&mut self, prompt: &str, images: &[PathBuf]) -> Result<PathBuf> {
         let ask = format!("Use image generation exactly once to make the picture below, then reply only: done. If you can't, say why in one short sentence.\n\n{prompt}");
         let out = self.turn(&ask, images, None)?;
+        self.revised = out.revised;
         match out.picture {
             Some(p) if p.is_file() => Ok(p),
             _ => bail!("No picture came back. {}", out.text.chars().take(240).collect::<String>()),

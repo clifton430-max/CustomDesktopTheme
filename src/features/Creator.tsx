@@ -1,12 +1,14 @@
 import { ArrowCounterClockwise, Eye as EyeIcon, MagicWand, Plus, Stop, Trash, X } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type PointerEvent as Drag } from "react";
-import { connect, createWithAi, findEyes, stopWaiting, useAi, withWallpaper } from "../ai";
+import { connect, createWithAi, findEyes, stopWaiting, targetsOf, useAi, withWallpaper } from "../ai";
 import { pickAndReceive } from "../App";
 import { bestAccent, suggestVoice, toLch, VOICES } from "../design/skin";
 import { Button, Choice, EditableName, Group, IconButton, Slider, Toggle } from "../design/ui";
 import { api, fileUrl, type Analysis, type Asset, type Eye, type Step, type Theme, type ThemeDoc, type Voice } from "../lib/api";
 import { activeTheme, assetById, attempt, createTheme, editTheme, go, rename, useStudio } from "../store";
 import { DesktopButton } from "./DesktopButton";
+import { Plan } from "./skills/Plan";
+import { ResultBar } from "./skills/ResultBar";
 import { ThemeStage } from "./ThemeStage";
 
 const PARTS = [["wallpaper", "Wallpaper"], ["companion", "Desktop character"]];
@@ -57,6 +59,7 @@ export function Creator() {
             <>
               <p className="truncate text-muted">{theme.doc.scene.eyes.length ? "Move the cursor. The view turns and the eyes follow." : "Move the cursor to turn the view. Mark the eyes to make them follow it."}</p>
               <span className="flex-1" />
+              {wallpaper && <ResultBar result={{ kind: wallpaper.kind === "image" ? "wallpaper" : "video", theme, assetId: wallpaper.id }} />}
               <Button look="quiet" icon={<EyeIcon size={18} />} disabled={!wallpaper} onClick={() => setMarking(true)}>{theme.doc.scene.eyes.length ? "Adjust eyes" : "Mark eyes"}</Button>
               <DesktopButton theme={theme} />
             </>
@@ -142,6 +145,7 @@ function Panel({ theme }: { theme: Theme }) {
           </div>
           <Slider label="Corners" min={0} max={1} value={doc.look.corners} show={(v) => `${Math.round(v * 16)} px`} onChange={(corners) => look({ corners })} />
           <p className="text-sm text-muted">{describe(palette.analysis)}</p>
+          <div className="flex items-center justify-between"><span className="text-muted">These colors</span><ResultBar result={{ kind: "palette", theme, colors: [...new Set([doc.look.accent ?? bestAccent(palette.analysis), ...palette.analysis.swatches.map((s) => s.hex)])] }} /></div>
         </Group>
       )}
 
@@ -161,6 +165,7 @@ function Panel({ theme }: { theme: Theme }) {
                 <Picker label="Character" value={character.id} options={characters.map((c) => [c.id, c.name])} onChange={(characterId) => set({ companion: { ...doc.companion!, characterId, clip: 0 } })} />
                 <Picker label="Animation" value={String(doc.companion.clip)} options={character.doc.recipe.clips.map((c, i) => [String(i), c.name])} onChange={(v) => set({ companion: { ...doc.companion!, clip: Number(v) } })} />
                 <Choice label="Corner" value={doc.companion.side} options={[{ value: "left", label: "Bottom left" }, { value: "right", label: "Bottom right" }]} onChange={(side) => set({ companion: { ...doc.companion!, side } })} />
+                <Choice label="Where it walks" value={doc.companion.behind ? "behind" : "front"} options={[{ value: "front", label: "Always visible" }, { value: "behind", label: "Behind windows" }]} onChange={(v) => set({ companion: { ...doc.companion!, behind: v === "behind" } })} />
                 <Toggle label="Walks around" checked={doc.companion.roam ?? true} onChange={(roam) => set({ companion: { ...doc.companion!, roam } })} />
                 <Slider label="Size" min={1} max={8} step={1} value={doc.companion.scale} show={(v) => `${v}×`} onChange={(scale) => set({ companion: { ...doc.companion!, scale } })} />
               </>
@@ -172,7 +177,7 @@ function Panel({ theme }: { theme: Theme }) {
   );
 }
 
-export const STEPS: Record<Step, string> = { study: "Studying your pictures", wallpaper: "Painting the wallpaper", eyes: "Finding the eyes", character: "Drawing the character", layer: "Drawing the layer", icons: "Drawing nine icons" };
+export const STEPS: Record<Step, string> = { study: "Studying your pictures", wallpaper: "Painting the wallpaper", eyes: "Finding the eyes", character: "Drawing the character", layer: "Drawing the layer", icons: "Drawing nine icons", first: "Making the first version", second: "Making the second version" };
 
 function Make({ theme }: { theme: Theme }) {
   const { account, checking, waiting, job, startedAt } = useAi();
@@ -213,6 +218,7 @@ function Make({ theme }: { theme: Theme }) {
   const empty = !theme.doc.references.length && !theme.doc.prompt.trim();
   return (
     <div className="space-y-2">
+      <Plan theme={theme} targets={targetsOf(theme)} brief={theme.doc.prompt} />
       <Button look="primary" className="w-full" icon={<MagicWand size={18} />} disabled={nothing || empty} onClick={() => void createWithAi(theme)}>Create with ChatGPT</Button>
       <p className="text-sm text-muted">Sends this brief and your references to OpenAI. Takes a minute or two and counts toward your plan{account.usedPercent !== null ? `, ${Math.round(account.usedPercent)}% used now` : ""}.</p>
     </div>

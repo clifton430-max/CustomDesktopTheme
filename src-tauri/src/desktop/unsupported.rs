@@ -12,3 +12,5 @@ pub fn cursor() -> (f64, f64) {
 pub fn asleep() -> bool {
     false
 }
+
+pub fn raise(_: &WebviewWindow, _: bool) {}

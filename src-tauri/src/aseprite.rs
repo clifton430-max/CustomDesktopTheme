@@ -3,8 +3,11 @@
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use std::{
+    ffi::OsString,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
+    sync::Mutex,
+    time::{Duration, Instant},
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,4 +75,68 @@ pub fn detect(configured: Option<&str>) -> Option<Aseprite> {
 pub fn open(app: &Aseprite, file: &Path) -> Result<()> {
     Command::new(&app.path).arg(file).spawn().context("Aseprite wouldn't start")?;
     Ok(())
+}
+
+/// Runs Aseprite without its window. False means it was still going at the limit and was stopped.
+/// Two copies starting at the same moment can block each other for good, so they take turns.
+pub fn run(app: &Aseprite, args: &[OsString], limit: Duration) -> Result<bool> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut child = Command::new(&app.path)
+        .args(args)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .spawn().context("Aseprite wouldn't start")?;
+    let until = Instant::now() + limit;
+    while child.try_wait()?.is_none() {
+        if Instant::now() > until {
+            child.kill().ok();
+            child.wait().ok();
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    Ok(true)
+}
+
+/// Runs a Lua script on a copy of a sprite and returns the changed copy. A script can do anything the
+/// person can, so the caller must show it first; `approved` is the fingerprint of the text they saw.
+pub fn run_script(app: &Aseprite, sprite: &[u8], source: &str, approved: &str) -> Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    let seen: String = Sha256::digest(source.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    if seen != approved {
+        bail!("This script changed after it was approved. Read it again first");
+    }
+    let dir = std::env::temp_dir().join(format!("cdt-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir)?;
+    let (from, script, to) = (dir.join("sprite.aseprite"), dir.join("skill.lua"), dir.join("result.aseprite"));
+    std::fs::write(&from, sprite)?;
+    std::fs::write(&script, source)?;
+    let args: Vec<OsString> = ["-b".into(), from.into(), "--script".into(), script.into(), "--save-as".into(), to.clone().into()].into();
+    // Never repeated: a script may already have done part of its work.
+    if !run(app, &args, Duration::from_secs(60))? {
+        bail!("The script didn't finish within a minute, so it was stopped");
+    }
+    if !to.is_file() {
+        bail!("The script ran but left no sprite behind. Check it for mistakes");
+    }
+    Ok(to)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    #[test]
+    fn scripts_run_only_as_approved() {
+        let Some(app) = detect(None) else { eprintln!("skipped: Aseprite is not installed"); return };
+        let r = crate::sprite::render(&crate::sprite::tests::figure(), &crate::sprite::tests::recipe(), &|_| unreachable!()).unwrap();
+        let sprite = crate::sprite::ase::encode(&r).unwrap();
+        let source = "for _, f in ipairs(app.sprite.frames) do f.duration = 0.25 end";
+        let ok: String = Sha256::digest(source.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+        assert!(run_script(&app, &sprite, source, "0000").is_err());
+        let out = run_script(&app, &sprite, source, &ok).unwrap();
+        let back = crate::sprite::frames::open(&out, Some(&app)).unwrap();
+        assert!(back.iter().all(|c| c.fps == 4), "the script's change must be in the result");
+    }
 }

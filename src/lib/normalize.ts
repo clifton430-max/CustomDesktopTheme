@@ -7,7 +7,7 @@ import { EFFECTS, PLAIN } from "../layers/model";
 import { KINDS, makeWidget } from "../widgets/model";
 import { SLOTS } from "./api";
 import { AMBIENCE, VOICES_OF } from "../sound/synth";
-import type { Adjust, CharacterDoc, Clip, Eye, Layer, LayerOptions, Motion, ThemeDoc, ThemeSound, Widget, WidgetKind } from "./api";
+import type { Adjust, CharacterDoc, Clip, Eye, Layer, LayerOptions, Motion, SkillPlan, ThemeDoc, ThemeSound, Widget, WidgetKind } from "./api";
 
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {});
@@ -18,6 +18,9 @@ const flag = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 const one = <T extends string>(v: unknown, of: readonly T[], d: T): T => (of.includes(v as T) ? (v as T) : d);
 const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
 const id = (v: unknown) => (typeof v === "string" && v.length < 80 ? v : null);
+/** For the other validators. */
+export const read = { obj, arr, num, str, flag, one, id };
+export const hexOf = hex;
 const voices = Object.keys(VOICES) as (keyof typeof VOICES)[];
 const voice = (v: unknown) => (voices.includes(v as never) ? (v as keyof typeof VOICES) : null);
 
@@ -79,6 +82,16 @@ function widget(v: unknown): Widget | null {
   } as Widget;
 }
 
+export const NO_PLAN: SkillPlan = { without: false, locked: [], off: [], collections: [], priority: {} };
+
+function skillPlan(v: unknown): SkillPlan {
+  const p = obj(v), ids = (x: unknown) => [...new Set(arr(x, 100).map(id).filter((i): i is string => !!i))];
+  return {
+    without: flag(p.without, false), locked: ids(p.locked), off: ids(p.off), collections: ids(p.collections),
+    priority: Object.fromEntries(Object.entries(obj(p.priority)).slice(0, 100).map(([k, n]) => [k, Math.round(num(n, 1, 5, 3))])),
+  };
+}
+
 export const QUIET: ThemeSound = { volume: 0.5, mix: [], character: { voice: null, volume: 0.5, talks: false } };
 
 function sound(v: unknown): ThemeSound {
@@ -107,10 +120,11 @@ export function normalizeTheme(raw: unknown): ThemeDoc {
     look: { accent: hex(look.accent), voice: voice(look.voice), corners: num(look.corners, 0, 1, 0.4) },
     companion: characterId ? {
       characterId, clip: Math.round(num(c.clip, 0, 60, 0)), side: one(c.side, ["left", "right"], "right"), scale: Math.round(num(c.scale, 1, 8, 2)),
-      roam: flag(c.roam, true), ...(flag(c.hidden, false) && { hidden: true }),
+      roam: flag(c.roam, true), ...(flag(c.behind, false) && { behind: true }), ...(flag(c.hidden, false) && { hidden: true }),
     } : null,
     collection: str(d.collection, 40), generated: ids(d.generated),
     eyesFor: Object.fromEntries(Object.entries(obj(d.eyesFor)).slice(0, 200).map(([k, v]) => [k, eyes(v)])),
+    ...(d.skills ? { skills: skillPlan(d.skills) } : {}),
     ...(d.sound ? { sound: sound(d.sound) } : {}),
     widgets: known(arr(d.widgets, 60).map(widget)), layers: known(arr(d.layers, 60).map(layer)),
     icons: SLOTS.flatMap((slot) => {
@@ -138,7 +152,7 @@ export function normalizeCharacter(raw: unknown): CharacterDoc {
     recipe: {
       lasso: arr(r.lasso, 5000).map((p) => arr(p, 2)).filter((p) => p.length === 2).map(([x, y]) => [num(x, 0, 1, 0), num(y, 0, 1, 0)]),
       tolerance: num(r.tolerance, 0, 1, 0.35), height: Math.round(num(r.height, 16, 256, 64)), colors: Math.round(num(r.colors, 2, 64, 16)),
-      outline: flag(r.outline, true), dither: flag(r.dither, false), poses: flag(r.poses, false),
+      outline: flag(r.outline, true), dither: flag(r.dither, false), poses: flag(r.poses, false), ...(arr(r.palette).some(hex) && { palette: arr(r.palette, 64).map(hex).filter((c): c is string => !!c) }),
       clips: clips.length ? clips : [{ name: "Idle", motion: "idle", frames: 6, fps: 6, energy: 1 }],
     },
   };

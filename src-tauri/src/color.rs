@@ -48,6 +48,12 @@ pub fn hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
+pub fn from_hex(h: &str) -> Option<[u8; 3]> {
+    let d = h.strip_prefix('#').filter(|d| d.len() == 6 && d.is_ascii())?;
+    let part = |i| u8::from_str_radix(&d[i..i + 2], 16).ok();
+    Some([part(0)?, part(2)?, part(4)?])
+}
+
 /// K-means with farthest-first seeding: deterministic, so the same picture always
 /// yields the same palette, and small vivid areas still earn a cluster.
 /// Returns (centre, member count), largest first.

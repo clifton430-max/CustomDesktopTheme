@@ -1,6 +1,6 @@
 [package]
 name = "custom-desktop-theme"
-version = "1.0.0"
+version = "1.1.0"
 description = "AI desktop theme studio"
 edition = "2024"
 rust-version = "1.94"
@@ -32,6 +32,7 @@ tauri-plugin-single-instance = "2.5.5"
 ureq = { version = "3.6.0", features = ["json"] }
 sysinfo = { version = "0.38.4", default-features = false, features = ["system", "disk"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+sha2 = "0.11.3"
 
 [dev-dependencies]
 tempfile = "3.27.0"

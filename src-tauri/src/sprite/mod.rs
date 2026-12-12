@@ -31,6 +31,9 @@ pub struct Recipe {
     /// The source is a generated sheet of six poses, already cut out.
     #[serde(default)]
     pub poses: bool,
+    /// Exact colors to use, as "#rrggbb", instead of picking them from the picture.
+    #[serde(default)]
+    pub palette: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,12 +68,13 @@ pub fn render(source: &DynamicImage, recipe: &Recipe, load: &dyn Fn(&str) -> Res
         bail!("Add at least one animation");
     }
     let (height, colors) = (recipe.height.clamp(16, 256), recipe.colors.clamp(2, 64));
+    let fixed: Vec<[u8; 3]> = recipe.palette.iter().take(64).filter_map(|h| crate::color::from_hex(h)).collect();
     let (base, poses) = if recipe.poses {
-        let poses = poses::build(source, height, colors, recipe.outline, recipe.dither)?;
+        let poses = poses::build(source, height, colors, &fixed, recipe.outline, recipe.dither)?;
         (poses.stand.clone(), Some(poses))
     } else {
         let cut = cutout::cut(source, &recipe.lasso, recipe.tolerance)?;
-        (pixelate::pixelate(&cut, height, colors, recipe.outline, recipe.dither), None)
+        (pixelate::pixelate(&cut, height, colors, &fixed, recipe.outline, recipe.dither), None)
     };
     let mut clips = vec![];
     let mut made = vec![]; // which clips were generated
@@ -130,6 +134,7 @@ pub mod tests {
             outline: false,
             dither: false,
             poses: false,
+            palette: vec![],
             clips: [Motion::Idle, Motion::Walk, Motion::Jump, Motion::Sleep]
                 .map(|m| Clip { name: format!("{m:?}"), motion: m, frames: 6, fps: 8, energy: 1.0, drawn: None })
                 .to_vec(),
@@ -204,6 +209,13 @@ pub mod tests {
         assert!(r.clips.iter().flat_map(|c| &c.frames).all(|f| f.dimensions() == size));
         assert_eq!(r.clips[1].frames[1].get_pixel(50, 60)[0], 90);
         assert!(r.clips[0].frames[0].get_pixel(50, 110)[3] == 255, "generated frames stand on the same ground");
+    }
+
+    #[test]
+    fn a_fixed_palette_is_the_only_source_of_colours() {
+        let r = render(&figure(), &Recipe { palette: vec!["#102030".into(), "#f0e0d0".into(), "nonsense".into()], ..recipe() }, &none).unwrap();
+        let used: std::collections::HashSet<_> = r.base.pixels().filter(|p| p[3] > 0).map(|p| [p[0], p[1], p[2]]).collect();
+        assert_eq!(used, [[0x10, 0x20, 0x30], [0xf0, 0xe0, 0xd0]].into());
     }
 
     #[test]

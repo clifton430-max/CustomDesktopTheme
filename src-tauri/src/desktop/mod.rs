@@ -229,6 +229,15 @@ pub async fn desktop_hide(app: AppHandle) {
     hide(&app);
 }
 
+/// Whether the companion walks in front of other windows or behind them, on the desktop.
+#[tauri::command]
+pub async fn desktop_front(app: AppHandle, window: WebviewWindow, front: bool) -> Result<(), String> {
+    if window.label() != COMPANION {
+        return Err("Only the companion can do this".into());
+    }
+    app.run_on_main_thread(move || system::raise(&window, front)).map_err(|e| e.to_string())
+}
+
 /// The companion and widgets ask for the mouse while the cursor is over them, and give it back after.
 #[tauri::command]
 pub async fn desktop_grab(window: WebviewWindow, on: bool) -> Result<(), String> {

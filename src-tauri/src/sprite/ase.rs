@@ -143,11 +143,9 @@ mod tests {
         };
         let png = dir.path().join("f.png");
         let json = dir.path().join("f.json");
-        let out = std::process::Command::new(&app.path)
-            .args(["-b", "--list-tags", "--format", "json-array"])
-            .arg(&file).arg("--sheet").arg(&png).arg("--data").arg(&json)
-            .output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let args: Vec<std::ffi::OsString> = ["-b", "--list-tags", "--format", "json-array"].iter().map(Into::into)
+            .chain([(&file).into(), "--sheet".into(), (&png).into(), "--data".into(), (&json).into()]).collect();
+        assert!(aseprite::run(&app, &args, std::time::Duration::from_secs(30)).unwrap());
         let data: serde_json::Value = serde_json::from_slice(&std::fs::read(&json).unwrap()).unwrap();
         assert_eq!(data["frames"].as_array().unwrap().len(), 24);
         assert_eq!(data["frames"][0]["duration"], 125);

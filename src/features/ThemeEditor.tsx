@@ -12,6 +12,8 @@ import { KINDS } from "../widgets/model";
 import { useThemeSkin } from "../widgets/WidgetView";
 import { Accents, STEPS } from "./Creator";
 import { DesktopButton } from "./DesktopButton";
+import { Plan } from "./skills/Plan";
+import { ResultBar } from "./skills/ResultBar";
 import { COMPANION, ScreenCanvas } from "./ScreenCanvas";
 import { typing, useHistory } from "./useHistory";
 import { input, Options, Row, Style, Tint } from "./WidgetPanels";
@@ -122,6 +124,8 @@ function Editor({ theme }: { theme: Theme }) {
           <IconButton label="Redo" disabled={!canRedo} onClick={redo}><ArrowClockwise size={18} /></IconButton>
           <p className="truncate pl-2 text-muted">{id ? "The view holds still while you edit. Press Esc to see it move." : "Pick a layer to change it."}</p>
           <span className="flex-1" />
+          {layer && (layer.kind === "picture" || layer.kind === "effect") && <ResultBar result={{ kind: layer.kind === "effect" ? "effect" : "layer", theme, layer }} />}
+          {!id && <ResultBar result={{ kind: "layout", theme }} />}
           <DesktopButton theme={theme} />
         </div>
       </div>
@@ -153,6 +157,7 @@ function Editor({ theme }: { theme: Theme }) {
           <Group title={character.name}>
             <Choice label="Corner" value={doc.companion.side} options={[{ value: "left", label: "Bottom left" }, { value: "right", label: "Bottom right" }]} onChange={(side) => set({ companion: { ...doc.companion!, side } })} />
             <Slider label="Size" min={1} max={8} step={1} value={doc.companion.scale} show={(v) => `${v}×`} onChange={(scale) => set({ companion: { ...doc.companion!, scale } }, "companion")} />
+            <Choice label="Where it walks" value={doc.companion.behind ? "behind" : "front"} options={[{ value: "front", label: "Always visible" }, { value: "behind", label: "Behind windows" }]} onChange={(v) => set({ companion: { ...doc.companion!, behind: v === "behind" } })} />
             <Toggle label="Walks around" checked={doc.companion.roam ?? true} onChange={(roam) => set({ companion: { ...doc.companion!, roam } })} />
             <Button onClick={() => go("character")}>Open Character Studio</Button>
           </Group>
@@ -317,6 +322,7 @@ function ThemePanel({ theme, set, palette }: { theme: Theme; set: Set; palette: 
             <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (what.trim()) void drawLayer(theme, what).then(() => setWhat("")); }}>
               <textarea aria-label="What to draw" rows={2} maxLength={600} value={what} onChange={(e) => setWhat(e.target.value)} placeholder="A black cat curled up on a cushion" className={`${input} h-auto resize-y py-2`} />
               <Button type="submit" className="w-full" icon={<MagicWand size={17} />} disabled={!what.trim()}>Draw with ChatGPT</Button>
+              <Plan theme={theme} targets={["layer"]} brief={what} />
               <p className="text-sm text-muted">Sends your words and the wallpaper to OpenAI. It comes back see-through, in the same style.</p>
             </form>
           )}
@@ -336,7 +342,7 @@ function ThemePanel({ theme, set, palette }: { theme: Theme; set: Set; palette: 
   );
 }
 
-function AssetPicker({ onPick, onClose }: { onPick: (a: Asset) => void; onClose: () => void }) {
+export function AssetPicker({ onPick, onClose, extra }: { onPick: (a: Asset) => void; onClose: () => void; extra?: ReactNode }) {
   const assets = useStudio((s) => s.assets);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -346,12 +352,13 @@ function AssetPicker({ onPick, onClose }: { onPick: (a: Asset) => void; onClose:
       <div className="flex h-full flex-col">
         <div className="flex items-center gap-2 px-6 pt-5 pb-4">
           <h2 className="mr-auto text-2xl">Choose a picture</h2>
+          {extra}
           <Button icon={<UploadSimple size={17} />} onClick={() => void upload()}>Upload</Button>
           <Button look="quiet" onClick={() => ref.current?.close()}>Cancel</Button>
         </div>
-        <div className="grid min-h-0 flex-1 grid-cols-4 content-start gap-3 overflow-y-auto px-6 pb-6">
+        <div className="grid min-h-0 flex-1 auto-rows-[126px] grid-cols-4 content-start gap-3 overflow-y-auto px-6 pt-1 pb-6">
           {assets.map((a) => (
-            <button key={a.id} onClick={() => onPick(a)} title={a.name} className="checker aspect-4/3 overflow-hidden rounded-ui hover:outline-2 hover:outline-accent">
+            <button key={a.id} onClick={() => onPick(a)} title={a.name} className="checker min-w-0 overflow-hidden rounded-ui hover:outline-2 hover:outline-accent">
               {a.thumb && <img src={fileUrl(a.thumb)} alt={a.name} loading="lazy" className="size-full object-contain" />}
             </button>
           ))}

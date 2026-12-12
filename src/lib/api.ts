@@ -19,6 +19,8 @@ export interface Recipe {
   outline: boolean; dither: boolean; clips: Clip[];
   /** The source is a generated sheet of six poses. */
   poses?: boolean;
+  /** Exact colors to use instead of picking them from the picture. */
+  palette?: string[];
 }
 export interface Sprite {
   sheet: string; still: string; stillWidth: number; stillHeight: number; frameWidth: number; frameHeight: number;
@@ -36,7 +38,9 @@ export interface ThemeDoc {
   paletteId: string | null;
   scene: { camera: number; reach: number; eyes: Eye[]; adjust?: Adjust };
   look: { accent: string | null; voice: Voice | null; corners: number };
-  companion: { characterId: string; clip: number; side: "left" | "right"; scale: number; roam?: boolean; hidden?: boolean } | null;
+  companion: { characterId: string; clip: number; side: "left" | "right"; scale: number; roam?: boolean; hidden?: boolean;
+    /** Walks on the desktop, behind other windows, instead of in front of everything. */
+    behind?: boolean } | null;
   collection: string;
   /** References that were made here rather than uploaded. */
   generated?: string[];
@@ -46,6 +50,18 @@ export interface ThemeDoc {
   layers?: Layer[];
   icons?: ThemeIcon[];
   sound?: ThemeSound;
+  skills?: SkillPlan;
+}
+
+/** How saved skills are used in one theme. */
+export interface SkillPlan {
+  without: boolean;
+  /** Always used here, whatever the brief says. */
+  locked: string[];
+  off: string[];
+  collections: string[];
+  /** Importance in this theme only, 1 to 5. */
+  priority: Record<string, number>;
 }
 
 export interface ThemeSound {
@@ -115,10 +131,26 @@ export interface Playing { state: "playing" | "paused" | "nothing" | "denied" | 
 export interface Todo { id: string; text: string; done: boolean }
 export type TodoChange = { do: "add"; text: string } | { do: "toggle"; id: string } | { do: "remove"; id: string } | { do: "clearDone" };
 export interface Account { access: "missing" | "signedOut" | "ready"; plan: string | null; usedPercent: number | null; resetsAt: number | null }
-export type Step = "study" | "wallpaper" | "eyes" | "character" | "layer" | "icons";
+export type Step = "study" | "wallpaper" | "eyes" | "character" | "layer" | "icons" | "first" | "second";
 export interface Generation {
   id: string; themeId: string; steps: Step[]; current: number; done: boolean; error: string | null;
   name: string | null; wallpaper: Asset | null; eyes: Eye[] | null; character: Asset | null; layer: Asset | null; icons: { slot: Slot; asset: Asset }[];
+  compared: Asset[]; recorded: boolean;
+}
+
+export type Target = "wallpaper" | "character" | "layer" | "icons";
+export interface Guide { prefer: string[]; avoid: string[]; pictures: { assetId: string; qualities: string; likeness: boolean }[] }
+export type Guides = Partial<Record<Target | "study", Guide>>;
+export interface Applied { kind: "skill" | "memory"; id: string; name: string; version?: number; targets: Target[] }
+/** One request as it was really sent. */
+export interface Call { step: string; schema: unknown; prompt: string; pictures: [string, string][]; answer: unknown; revised: string | null }
+export interface Order {
+  themeId: string; brief: string; references: string[]; wallpaper: boolean; character: boolean; shape: string;
+  findEyes: string | null; drawLayer: string | null; icons: string | null;
+  guides: Guides; applied: Applied[];
+  replay?: { calls: Call[]; vary: boolean };
+  improve?: { target: Target; assetId: string; what: string };
+  compare?: { target: Target; sides: [Guides, Guides] };
 }
 export interface CharacterDoc {
   schemaVersion: 1; assetId: string; recipe: Recipe;
@@ -130,12 +162,13 @@ export interface Entry<D> { id: string; name: string; created: number; updated: 
 export type Theme = Entry<ThemeDoc>;
 export type Character = Entry<CharacterDoc>;
 export type Shelf = "themes" | "characters";
+export type SkillShelf = "skills" | "collections" | "memories" | "snapshots" | "feedback";
 export interface AsepriteStatus { found: { path: string; version: string } | null; configured: string | null }
 
 export const native = isTauri();
 const BRIDGE = "http://localhost:1421";
 
-async function call<T>(op: string, args: object = {}): Promise<T> {
+export async function call<T>(op: string, args: object = {}): Promise<T> {
   const request = { op, ...args };
   if (native) {
     return invoke<T>("studio", { request }).catch((e) => { throw new Error(String(e)); });
@@ -159,9 +192,12 @@ export const api = {
   importSound: (path: string) => call<Asset>("importSound", { path }),
   setStill: (assetId: string, pngBase64: string) => call<Asset>("setStill", { assetId, pngBase64 }),
   deleteAsset: (assetId: string) => call<null>("deleteAsset", { assetId }),
-  save: <D,>(shelf: Shelf, id: string | null, name: string, doc: D) =>
+  save: <D,>(shelf: Shelf | SkillShelf, id: string | null, name: string, doc: D) =>
     call<Entry<D>>("saveRecord", { shelf, id, name, doc }),
-  remove: (shelf: Shelf, id: string) => call<null>("deleteRecord", { shelf, id }),
+  remove: (shelf: Shelf | SkillShelf, id: string) => call<null>("deleteRecord", { shelf, id }),
+  cropAsset: (assetId: string, r: { x: number; y: number; width: number; height: number }) => call<Asset>("cropAsset", { assetId, ...r }),
+  runScript: (assetId: string, recipe: Recipe, source: string, approved: string) => call<string>("runScript", { assetId, recipe, source, approved }),
+  writeText: (path: string, text: string) => call<null>("writeText", { path, text }),
   exportTheme: (id: string, path: string) => call<null>("exportTheme", { id, path }),
   importTheme: (path: string) => call<{ theme: Theme; characters: Character[]; assets: Asset[] }>("importTheme", { path }),
   keepIcon: (slot: Slot, pngBase64: string) => call<{ slot: Slot; asset: Asset }>("keepIcon", { slot, pngBase64 }),
@@ -176,13 +212,11 @@ export const api = {
   keepFrames: (name: string, pngBase64: string) => call<Asset>("keepFrames", { name, pngBase64 }),
   openAnimations: (path: string) => call<IncomingClip[]>("openAnimations", { path }),
   savedAt: (path: string) => call<number>("savedAt", { path }),
-  setting: (key: "mode" | "activeTheme", value: string | null) => call<null>("setSetting", { key, value }),
+  setting: (key: "mode" | "activeTheme" | "learning" | "baseline", value: string | null) => call<null>("setSetting", { key, value }),
   aseprite: () => call<AsepriteStatus>("aseprite"),
   aiAccount: () => call<Account>("aiAccount"),
   aiSignIn: () => call<string>("aiSignIn"),
-  generate: (order: {
-    themeId: string; brief: string; references: string[]; wallpaper: boolean; character: boolean; shape: string; findEyes: string | null; drawLayer: string | null; icons: string | null;
-  }) => call<Generation>("generate", { order }),
+  generate: (order: Partial<Order> & { themeId: string }) => call<Generation>("generate", { order }),
   generation: () => call<Generation | null>("generation"),
   stopGeneration: () => call<null>("stopGeneration"),
   writeLines: (characterAssetId: string | null, brief: string) => call<string[]>("writeLines", { characterAssetId, brief }),
@@ -210,6 +244,7 @@ export const desktop = {
   show: (themeId: string) => invoke<null>("desktop_show", { themeId }).catch((e) => { throw new Error(String(e)); }),
   hide: () => invoke<null>("desktop_hide"),
   mute: (muted: boolean) => invoke<null>("set_muted", { muted }),
+  front: (front: boolean) => invoke<null>("desktop_front", { front }),
   grab: (on: boolean) => invoke<null>("desktop_grab", { on }),
   onChange: (run: (s: DesktopState) => void) => listen("desktop-changed", run),
   onCursor: (run: (x: number, y: number) => void) => listen<[number, number]>("cursor", ([x, y]) => run(x, y)),
@@ -228,11 +263,13 @@ export function fileUrl(path: string): string {
 const MEDIA = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "mp4", "mov", "m4v", "webm"];
 
 export const THEME_FILE = "cdtheme";
+export const SKILL_FILE = "cdskill";
 
 /** Returns paths the native side can read. */
 export const pickMedia = () => pickFiles("Pictures and video", MEDIA);
 export const pickSounds = () => pickFiles("Sounds", ["mp3", "m4a", "wav", "ogg", "flac"]);
 export const pickAnimations = () => pickFiles("Animations", ["aseprite", "ase", "json", "gif"]);
+export const pickSkills = () => pickFiles("Skills", [SKILL_FILE, "zip", "json", "md"]);
 export const pickThemes = () => pickFiles("Themes", [THEME_FILE, "zip"]);
 
 async function pickFiles(name: string, extensions: string[]): Promise<string[]> {
@@ -268,10 +305,10 @@ export async function pickFolders(title: string): Promise<string[]> {
   return (await open({ title, directory: true, multiple: true })) ?? [];
 }
 
-export async function pickSave(title: string, name: string): Promise<string | null> {
+export async function pickSave(title: string, name: string, ext = THEME_FILE, kind = "Theme"): Promise<string | null> {
   if (!native) return window.prompt(title);
   const { save } = await import("@tauri-apps/plugin-dialog");
-  return save({ title, defaultPath: `${name}.${THEME_FILE}`, filters: [{ name: "Theme", extensions: [THEME_FILE] }] });
+  return save({ title, defaultPath: `${name}.${ext}`, filters: [{ name: kind, extensions: [ext] }] });
 }
 
 export async function reveal(path: string) {

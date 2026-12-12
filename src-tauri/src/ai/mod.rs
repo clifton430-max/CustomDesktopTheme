@@ -2,6 +2,9 @@
 //! so another one can be added without touching `theme.rs`, the API or the UI.
 
 pub mod codex;
+pub mod guide;
+pub mod learn;
+pub mod record;
 pub mod theme;
 
 use anyhow::Result;
@@ -45,4 +48,12 @@ pub trait Session {
     fn ask(&mut self, prompt: &str, images: &[PathBuf], schema: Value) -> Result<Value>;
     /// One picture, returned as a file.
     fn draw(&mut self, prompt: &str, images: &[PathBuf]) -> Result<PathBuf>;
+    /// How the image model reworded the last picture's prompt, if it said.
+    fn revised(&self) -> Option<String> {
+        None
+    }
+    /// Provider, model and versions, with null for anything the provider doesn't report.
+    fn about(&self) -> Value {
+        Value::Null
+    }
 }

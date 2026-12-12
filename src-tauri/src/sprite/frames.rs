@@ -1,16 +1,16 @@
 //! Hand-drawn frames: the strips kept for edited animations, and reading animations made elsewhere.
 
-use crate::aseprite::Aseprite;
+use crate::aseprite::{self, Aseprite};
 use anyhow::{bail, Context, Result};
 use image::{imageops, AnimationDecoder, DynamicImage, RgbaImage};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
+    ffi::OsString,
     fs::{self, File},
     io::BufReader,
     path::Path,
-    process::{Command, Stdio},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const MAX_SIDE: u32 = 512;
@@ -115,19 +115,12 @@ fn from_aseprite(path: &Path, app: &Aseprite, name: &str) -> Result<Vec<Incoming
     fs::create_dir_all(&dir)?;
     let (png, json) = (dir.join("s.png"), dir.join("s.json"));
     let result = (|| {
-        let mut child = Command::new(&app.path)
-            .args(["-b", "--list-tags", "--format", "json-array", "--sheet-type", "packed"])
-            .arg(path).arg("--sheet").arg(&png).arg("--data").arg(&json)
-            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-            .spawn().context("Aseprite wouldn't start")?;
-        let until = Instant::now() + Duration::from_secs(30);
-        while child.try_wait()?.is_none() {
-            if Instant::now() > until {
-                child.kill().ok();
-                child.wait().ok();
-                bail!("Aseprite took too long to read this file");
-            }
-            std::thread::sleep(Duration::from_millis(30));
+        let args: Vec<OsString> = ["-b", "--list-tags", "--format", "json-array", "--sheet-type", "packed"].iter().map(Into::into)
+            .chain([path.into(), "--sheet".into(), (&png).into(), "--data".into(), (&json).into()]).collect();
+        // Reading changes nothing, so a copy that got stuck can simply be asked again.
+        let done = aseprite::run(app, &args, Duration::from_secs(10))? || aseprite::run(app, &args, Duration::from_secs(40))?;
+        if !done {
+            bail!("Aseprite took too long to read this file");
         }
         let data: Value = serde_json::from_slice(&fs::read(&json).context("Aseprite couldn't read this file")?)?;
         from_sheet(&crate::media::decode(&png)?.to_rgba8(), &data, name)

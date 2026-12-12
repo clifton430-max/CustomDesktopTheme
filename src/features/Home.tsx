@@ -5,6 +5,7 @@ import { Button, Confirm, IconButton } from "../design/ui";
 import { fileUrl, type Asset, type Recipe } from "../lib/api";
 import { activate, activeTheme, assetById, attempt, createCharacter, createTheme, deleteAsset, go, openCharacter, useStudio } from "../store";
 import { useSprite } from "../stage/SpritePlayer";
+import { ResultBar } from "./skills/ResultBar";
 import { ThemeStage } from "./ThemeStage";
 import { WatchingEyes } from "./WatchingEyes";
 
@@ -29,7 +30,8 @@ export function Home() {
                   {palette.map((s) => <span key={s.hex} style={{ background: s.hex, flexGrow: Math.max(s.share, 0.05) }} />)}
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
+                <ResultBar className="rounded-ui bg-ground/80" result={{ kind: "theme", theme, character: characters.find((c) => c.id === theme.doc.companion?.characterId) }} />
                 <Button icon={<PencilSimple size={18} />} onClick={() => go("creator")}>Edit theme</Button>
                 <Button look="primary" icon={<Plus size={18} weight="bold" />} onClick={pickAndReceive}>New theme</Button>
               </div>

@@ -9,10 +9,12 @@ import { Home } from "./features/Home";
 import { Library } from "./features/Library";
 import { Settings } from "./features/Settings";
 import { IconStudio } from "./features/IconStudio";
+import { SkillsPage } from "./features/skills/SkillsPage";
 import { SoundStudio } from "./features/SoundStudio";
 import { ThemeEditor } from "./features/ThemeEditor";
 import { WidgetStudio } from "./features/WidgetStudio";
 import { native, onFileDrop, pickMedia } from "./lib/api";
+import { loadSkills } from "./skills/store";
 import { activeTheme, assetById, attempt, dismiss, flushAll, go, load, receive, useStudio, type View } from "./store";
 
 const NAV: { view: View; label: string }[] = [
@@ -23,6 +25,7 @@ const NAV: { view: View; label: string }[] = [
   { view: "icons", label: "Icons" },
   { view: "editor", label: "Theme Editor" },
   { view: "sounds", label: "Sounds" },
+  { view: "skills", label: "Skills & Memory" },
   { view: "library", label: "Library" },
 ];
 const mac = navigator.platform.startsWith("Mac");
@@ -37,7 +40,7 @@ export function App() {
   const skin = useMemo(() => deriveSkin(source?.analysis ?? null, theme?.doc.look ?? null, mode, source ?? undefined), [source, theme?.doc.look, mode]);
   useEffect(() => applySkin(skin), [skin]);
 
-  useEffect(() => { void load().then(follow); void checkAccount(); }, []);
+  useEffect(() => { void load().then(loadSkills).then(follow); void checkAccount(); }, []);
   useEffect(() => onFileDrop(setHover, (paths) => void receive(paths)), []);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -57,17 +60,17 @@ export function App() {
     return () => { removeEventListener("keydown", keys); removeEventListener("contextmenu", menu); removeEventListener("blur", save); removeEventListener("pagehide", save); };
   }, []);
 
-  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, icons: IconStudio, editor: ThemeEditor, sounds: SoundStudio, library: Library, settings: Settings }[view];
+  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, icons: IconStudio, editor: ThemeEditor, sounds: SoundStudio, skills: SkillsPage, library: Library, settings: Settings }[view];
   const dropText = view === "character" ? "Drop to start a new character"
     : view === "creator" && theme ? `Drop to add to ${theme.name}` : view === "editor" && theme ? "Drop to add a layer" : "Drop to start a new theme";
 
   return (
     <div className="relative flex h-full flex-col">
       <header data-tauri-drag-region className={`z-20 flex h-12 shrink-0 items-center gap-1 pr-3 ${native && mac ? "pl-22" : "pl-4"} ${view === "home" ? "absolute inset-x-0 bg-ground/85" : "relative border-b border-line/60 bg-ground"}`}>
-        <nav className="flex items-center gap-0.5">
+        <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] max-xl:text-sm">
           {NAV.map(({ view: v, label }, i) => (
             <button key={label} onClick={() => go(v)} aria-current={view === v ? "page" : undefined} title={`${mac ? "⌘" : "Ctrl+"}${i + 1}`}
-              className={`h-8 rounded-ui px-3 transition-colors ${view === v ? "bg-raised text-ink" : "text-muted hover:text-ink"}`}>
+              className={`h-8 shrink-0 rounded-ui px-3 whitespace-nowrap transition-colors max-xl:px-2 ${view === v ? "bg-raised text-ink" : "text-muted hover:text-ink"}`}>
               {label}
             </button>
           ))}

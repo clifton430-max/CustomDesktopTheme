@@ -8,6 +8,7 @@ src/                    React UI
   sound/                synth.ts makes every built-in sound; player.ts plays a theme's mix
   stage/                live wallpaper (WebGL) and sprite playback; no studio knowledge
   layers/               the backdrop: wallpaper adjustments, layers, effects and their camera motion
+  skills/               what skills are, how they are chosen, and what is saved (see SKILLS.md)
   widgets/              widget kinds, their live data and how they look; used by studio and desktop
   features/             one file per screen
 src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
@@ -15,6 +16,7 @@ src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
   ai/                   Provider trait, the ChatGPT provider (codex.rs), the pipeline (theme.rs)
   desktop/              wallpaper and companion windows; macos.rs holds the system calls
   store.rs              SQLite
+  skillfile.rs          skills as files
   archive.rs            saving and opening theme files
   icons.rs              folder icons: keeping, applying, restoring
   live.rs               weather, music, system load and to-dos for widgets
@@ -72,6 +74,8 @@ src-tauri/examples/bridge.rs   development only
 **The wallpaper is drawn no finer than its picture.** `Stage.tsx` limits its resolution to slightly more than the image has. On a Retina screen that avoids most of the work.
 
 **Release builds hide paths.** `scripts/release.sh` removes the builder's folder names from the program and fails if any are left.
+
+**Skills only ever add to a prompt.** `ai/guide.rs` appends them after the app's own wording, and `baseline.json` guards that wording. Change a prompt on purpose, then record the baseline again.
 
 ## Where the next stages attach
 

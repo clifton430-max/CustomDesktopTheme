@@ -81,12 +81,12 @@ fn trim(img: &RgbaImage) -> RgbaImage {
     imageops::crop_imm(img, x0, y0, x1 + 1 - x0, y1 + 1 - y0).to_image()
 }
 
-pub fn build(sheet: &DynamicImage, height: u32, colors: usize, outline: bool, dither: bool) -> Result<Poses> {
+pub fn build(sheet: &DynamicImage, height: u32, colors: usize, fixed: &[[u8; 3]], outline: bool, dither: bool) -> Result<Poses> {
     let cut = split(sheet)?;
     let tall = cut[0].height() as f32;
     let sizes: Vec<_> = cut.iter().map(|p| (p.height() as f32 / tall * height as f32).round().max(4.0) as u32).collect();
     let pairs: Vec<_> = cut.iter().zip(sizes).collect();
-    let mut made = pixelate::pixelate_all(&pairs, colors, outline, dither).into_iter().enumerate().map(|(i, p)| if i == 5 { p } else { steady(&p) });
+    let mut made = pixelate::pixelate_all(&pairs, colors, fixed, outline, dither).into_iter().enumerate().map(|(i, p)| if i == 5 { p } else { steady(&p) });
     let mut next = || made.next().expect("six poses");
     Ok(Poses { stand: next(), blink: next(), step_a: next(), step_b: next(), jump: next(), sleep: next() })
 }
@@ -131,7 +131,7 @@ pub mod tests {
 
     #[test]
     fn poses_share_one_scale() {
-        let p = build(&DynamicImage::ImageRgba8(sheet()), 50, 16, false, false).unwrap();
+        let p = build(&DynamicImage::ImageRgba8(sheet()), 50, 16, &[], false, false).unwrap();
         assert_eq!(p.stand.height(), 50);
         assert_eq!(p.jump.height(), 50);
         assert_eq!(p.sleep.height(), 20);

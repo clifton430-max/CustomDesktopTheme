@@ -43,7 +43,8 @@ function Wallpaper({ scene }: { scene: Scene }) {
 }
 
 export function DesktopCompanion() {
-  const scene = useDesktopTheme();
+  const scene = useDesktopTheme(), behind = !!scene?.theme.doc.companion?.behind;
+  useEffect(() => { void desktop.front(!behind).catch(console.error); }, [behind]);
   if (!scene?.character || !scene.theme.doc.companion || scene.theme.doc.companion.hidden) return null;
   return <Roamer key={scene.character.id} character={scene.character} options={scene.theme.doc.companion} speechScale={speechOf(scene.theme)?.scale ?? 1} speech={<Speech theme={scene.theme} palette={scene.palette} quiet={scene.quiet} />}
     sound={scene.quiet ? undefined : scene.theme.doc.sound?.character} assets={scene.assets} />;

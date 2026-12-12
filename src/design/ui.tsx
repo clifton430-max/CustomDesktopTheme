@@ -118,3 +118,34 @@ export function Busy({ label }: { label: string }) {
     </div>
   );
 }
+
+/** A window over the page. Escape and a click outside close it. */
+export function Modal({ title, width = 560, onClose, children, footer }: { title: string; width?: number; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} aria-label={title} onClose={onClose} onPointerDown={(e) => { if (e.target === ref.current) ref.current?.close(); }} style={{ width }}
+      className="rise max-h-[86vh] max-w-[92vw] overflow-hidden rounded-ui border border-line bg-panel p-0 text-ink">
+      <div className="flex max-h-[86vh] flex-col">
+        <h2 className="px-6 pt-5 pb-3 text-2xl">{title}</h2>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-5">{children}</div>
+        {footer && <div className="flex items-center gap-2 border-t border-line/60 px-6 py-4">{footer}</div>}
+      </div>
+    </dialog>
+  );
+}
+
+/** Buttons that stay pressed, any number of them. */
+export function Chips({ label, options, value, onChange }: { label: string; options: string[]; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      {options.map((o) => {
+        const on = value.includes(o);
+        return <button key={o} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((x) => x !== o) : [...value, o])}
+          className={cx("rounded-ui border px-2.5 py-1 transition-colors", on ? "border-accent bg-raised text-ink" : "border-line text-muted hover:text-ink")}>{o}</button>;
+      })}
+    </div>
+  );
+}
+
+export const field = "w-full rounded-ui border border-line bg-ground px-3 placeholder:text-muted";

@@ -6,7 +6,8 @@ import { framesOf, type Size } from "../character/pixels";
 import { Button, Choice, Confirm, EditableName, Group, IconButton, Slider, Toggle } from "../design/ui";
 import { api, fileUrl, pickAnimations, pickPath, reveal, type Asset, type AsepriteStatus, type Character, type Clip, type Motion, type Recipe } from "../lib/api";
 import { SpritePlayer, useSprite } from "../stage/SpritePlayer";
-import { assetById, attempt, createCharacter, duplicate, editCharacter, go, openCharacter, remove, rename, say, useStudio } from "../store";
+import { activeTheme, assetById, attempt, createCharacter, duplicate, editCharacter, go, openCharacter, remove, rename, say, useStudio } from "../store";
+import { ResultBar } from "./skills/ResultBar";
 import { FrameEditor } from "./FrameEditor";
 
 const MOTIONS: { motion: Motion; label: string; frames: number; fps: number }[] = [
@@ -42,6 +43,8 @@ export function CharacterStudio() {
 
 function Workbench({ character, asset }: { character: Character; asset: Asset }) {
   const { characters } = useStudio();
+  // Feedback and remakes belong to a theme: the one this character stands in, or the open one.
+  const theme = useStudio((s) => s.themes.find((t) => t.doc.companion?.characterId === character.id) ?? activeTheme(s));
   const { recipe } = character.doc;
   const [selected, select] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -133,6 +136,7 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
           <Button look="quiet" icon={<Plus size={16} />} onClick={pickAndReceive}>New</Button>
           <Button look="quiet" icon={<DownloadSimple size={16} />} disabled={working} onClick={() => void attempt(async () => { for (const p of await pickAnimations()) await bring(p); })}>Open animation</Button>
           <span className="flex-1" />
+          <ResultBar result={{ kind: "character", theme, character }} />
           {fresh && opened && <Button look="primary" disabled={working || busy || !sprite} onClick={() => void bring(opened.file)}>Use changes from Aseprite</Button>}
           <Button icon={<ArrowSquareOut size={18} />} disabled={working || !sprite} onClick={openAseprite}>{aseprite && !aseprite.found ? "Set up Aseprite" : "Open in Aseprite"}</Button>
           <Button look={fresh ? "solid" : "primary"} icon={<Export size={18} />} disabled={working || !sprite} onClick={save}>Export</Button>
@@ -206,7 +210,7 @@ function Workbench({ character, asset }: { character: Character; asset: Asset })
           <Toggle label="Dithered shading" checked={recipe.dither} onChange={(dither) => set({ dither })} />
           {recipe.clips.some((c) => c.drawn) && <p className="text-sm text-muted">Animations you edited by hand keep their own size and colors.</p>}
         </Group>
-        <Group title="Animation" aside={<IconButton label="Remove this animation" disabled={recipe.clips.length < 2} onClick={() => { set({ clips: recipe.clips.filter((_, i) => i !== index) }); select(Math.max(0, index - 1)); }}><X size={17} /></IconButton>}>
+        <Group title="Animation" aside={<div className="flex"><ResultBar result={{ kind: "animation", theme, character, clip }} /><IconButton label="Remove this animation" disabled={recipe.clips.length < 2} onClick={() => { set({ clips: recipe.clips.filter((_, i) => i !== index) }); select(Math.max(0, index - 1)); }}><X size={17} /></IconButton></div>}>
           <EditableName value={clip.name} onChange={(name) => setClip({ name })} className="-mx-2 px-2 py-1 text-lg" />
           <label className="flex items-center justify-between gap-3">Motion
             <select value={clip.motion} onChange={(e) => setClip({ motion: e.target.value as Motion })} className="h-9 w-36 rounded-ui border border-line bg-ground px-2 text-ink">

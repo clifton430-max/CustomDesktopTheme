@@ -51,3 +51,14 @@ pub fn asleep() -> bool {
     // SAFETY: both are thread-safe queries without arguments that can be invalid.
     unsafe { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
 }
+
+/// Behind means above the icons and widgets but below every ordinary window. Runs on the main thread.
+pub fn raise(window: &WebviewWindow, front: bool) {
+    let (Some(_main), Ok(ptr)) = (MainThreadMarker::new(), window.ns_window()) else { return };
+    // SAFETY: Tauri returns this window's live NSWindow, and we are on the main thread.
+    let Some(ns) = (unsafe { (ptr as *const NSWindow).as_ref() }) else { return };
+    // SAFETY: a plain lookup with a valid key.
+    let level = unsafe { if front { CGWindowLevelForKey(FLOATING) } else { CGWindowLevelForKey(ICONS) + 2 } };
+    ns.setLevel(level as isize);
+    ns.orderFrontRegardless();
+}

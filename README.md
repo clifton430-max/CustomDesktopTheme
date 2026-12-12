@@ -32,6 +32,10 @@ The studio talks to Codex, the part of the ChatGPT app that other programs can u
 
 **Before selling or hosting this app:** OpenAI allows this connection for local and open-source apps and [not for commercial or hosted ones](https://learn.chatgpt.com/docs/app-server#auth-endpoints). Their commercial route, Sign in with ChatGPT, [doesn't support image generation](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) as of December 2026. A commercial version needs another `Provider`, such as an image API with its own key.
 
+## Skills and memory
+
+Beside every result are like, dislike and a bookmark. The bookmark saves it as a skill in one click; ChatGPT then studies why it works, and leaves out what belongs only to that character. Skills are picked automatically when they fit, shown before you generate, and can be switched off, locked to a theme, grouped, tested side by side, and shared. **Skills & Memory** also holds your general preferences and a record of how each result was made. Details: [docs/SKILLS.md](docs/SKILLS.md).
+
 ## Editing frames
 
 In Character Studio, **Edit frames** opens the current animation. Keys: B pencil, E eraser, G fill, I pick a color (or hold Option), V move, `[` and `]` brush size, `,` and `.` previous and next frame.
@@ -40,7 +44,7 @@ In Character Studio, **Edit frames** opens the current animation. Keys: B pencil
 
 ## On the desktop (Mac)
 
-**Put on desktop** in Theme Creator places the live wallpaper behind your icons on every screen and the character on the main one. Drag the character to move it, click it for a reaction, and leave the mouse still for a minute and it naps. Everything around the character stays clickable.
+**Put on desktop** in Theme Creator places the live wallpaper behind your icons on every screen and the character on the main one. Choose in Theme Creator whether it is always visible or walks behind your windows. Drag the character to move it, click it for a reaction, and leave the mouse still for a minute and it naps. Everything around the character stays clickable.
 
 Widgets sit just above the icons, on the main screen. Buttons and checkboxes work there; everywhere else clicks reach the icons underneath. The music widget asks once for permission to control Music or Spotify. Weather comes from [Open-Meteo](https://open-meteo.com), which is free for non-commercial use and receives only the place you pick.
 
@@ -59,6 +63,7 @@ Closing the studio leaves the theme running; the eyes in the menu bar bring the 
 | Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | More than one variation at a time |
 | Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, frame editor (pencil, eraser, fill, move, timing, undo), PNG/JSON/GIF/`.aseprite` export, edit in Aseprite and bring the changes back, open sprite sheets and GIFs | Selecting and copying part of a frame |
 | Library | Search, rename, duplicate, delete, collections, preview, save a theme as one file and open it elsewhere ([format](docs/THEME_FORMAT.md)) | |
+| Skills & Memory | Save any result as a skill, study by ChatGPT, automatic choice with reasons, collections, versions, side-by-side tests, memories with three learning modes, records with make again and make similar, import and export | Advice for widgets and layouts, which aren't generated; those skills carry settings instead |
 | Icons | Nine folder icons per theme, illustrated by ChatGPT or drawn instantly in the theme's colors; put on real folders, updated when the theme changes, fully restorable | Single icons from your own pictures, app icons |
 | Sounds | Six built-in background sounds to mix, your own files, character noises and babble, mute | |
 | Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, restore on launch, menu bar item, open at login | Per-screen themes and widgets |

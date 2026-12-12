@@ -48,7 +48,7 @@ struct Part {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Picture {
+pub struct Picture {
     id: String,
     name: String,
     kind: Kind,
@@ -66,7 +66,7 @@ impl Picture {
 
 /// Every string anywhere in the document, which is how ids of used pictures are found without
 /// listing each field that can hold one.
-fn strings(v: &Value, out: &mut BTreeSet<String>) {
+pub fn strings(v: &Value, out: &mut BTreeSet<String>) {
     match v {
         Value::String(s) => {
             out.insert(s.clone());
@@ -82,12 +82,45 @@ fn strings(v: &Value, out: &mut BTreeSet<String>) {
 
 /// The weather widget's place is usually where the person lives.
 fn without_places(mut doc: Value) -> Value {
+    // Which of the person's own skills go with it means nothing on another computer.
+    if let Some(d) = doc.as_object_mut() {
+        d.remove("skills");
+    }
     for w in doc["widgets"].as_array_mut().into_iter().flatten() {
         if w["kind"] == "weather" {
             w["options"]["place"] = Value::Null;
         }
     }
     doc
+}
+
+pub fn pictures(assets: &[Asset]) -> Vec<Picture> {
+    assets
+        .iter()
+        .map(|a| Picture {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            kind: a.kind,
+            ext: Path::new(&a.file).extension().and_then(|e| e.to_str()).unwrap_or("bin").into(),
+        })
+        .collect()
+}
+
+pub fn write_assets(zip: &mut ZipWriter<File>, assets: &[Asset], pictures: &[Picture]) -> Result<()> {
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored).large_file(true);
+    for (a, p) in assets.iter().zip(pictures) {
+        zip.start_file(p.file(), stored)?;
+        if matches!(p.ext.as_str(), "jpg" | "jpeg") {
+            zip.write_all(&media::without_metadata(&fs::read(&a.file)?))?;
+        } else {
+            std::io::copy(&mut File::open(&a.file).with_context(|| format!("{} is missing from the library", a.name))?, zip)?;
+        }
+        if a.kind == Kind::Video {
+            zip.start_file(p.still(), stored)?;
+            zip.write_all(&fs::read(Path::new(&a.file).with_file_name("still.png"))?)?;
+        }
+    }
+    Ok(())
 }
 
 /// Where a character was opened in Aseprite names a folder on this computer, and so its owner.
@@ -112,15 +145,7 @@ pub fn export(store: &Store, id: &str, path: &Path) -> Result<()> {
         made_with: format!("CustomDesktopTheme {}", env!("CARGO_PKG_VERSION")),
         theme: Part { doc: without_places(theme.doc.clone()), ..part(&theme) },
         characters: characters.iter().map(|c| Part { doc: without_paths(c.doc.clone()), ..part(c) }).collect(),
-        assets: assets
-            .iter()
-            .map(|a| Picture {
-                id: a.id.clone(),
-                name: a.name.clone(),
-                kind: a.kind,
-                ext: Path::new(&a.file).extension().and_then(|e| e.to_str()).unwrap_or("bin").into(),
-            })
-            .collect(),
+        assets: pictures(&assets),
     };
 
     // Written beside the target and moved into place, so a failure never leaves half a theme.
@@ -128,21 +153,10 @@ pub fn export(store: &Store, id: &str, path: &Path) -> Result<()> {
     let result = (|| {
         let mut zip = ZipWriter::new(File::create(&partial).context("Can't write there. Choose another folder")?);
         let small = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored).large_file(true);
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
         zip.start_file("theme.json", small)?;
         zip.write_all(&serde_json::to_vec_pretty(&manifest)?)?;
-        for (a, p) in assets.iter().zip(&manifest.assets) {
-            zip.start_file(p.file(), stored)?;
-            if matches!(p.ext.as_str(), "jpg" | "jpeg") {
-                zip.write_all(&media::without_metadata(&fs::read(&a.file)?))?;
-            } else {
-                std::io::copy(&mut File::open(&a.file).with_context(|| format!("{} is missing from the library", a.name))?, &mut zip)?;
-            }
-            if a.kind == Kind::Video {
-                zip.start_file(p.still(), stored)?;
-                zip.write_all(&fs::read(Path::new(&a.file).with_file_name("still.png"))?)?;
-            }
-        }
+        write_assets(&mut zip, &assets, &manifest.assets)?;
         for c in &characters {
             let asset = assets.iter().find(|a| Some(a.id.as_str()) == c.doc["assetId"].as_str());
             let recipe = serde_json::from_value::<Recipe>(c.doc["recipe"].clone());
@@ -167,7 +181,7 @@ pub fn export(store: &Store, id: &str, path: &Path) -> Result<()> {
     result
 }
 
-fn entry(zip: &mut ZipArchive<impl Read + Seek>, name: &str, limit: u64, to: &mut impl Write) -> Result<()> {
+pub fn entry(zip: &mut ZipArchive<impl Read + Seek>, name: &str, limit: u64, to: &mut impl Write) -> Result<()> {
     let file = zip.by_name(name).map_err(|_| anyhow::anyhow!("This theme file is incomplete"))?;
     // The size in the header can lie, so count what actually comes out.
     let copied = std::io::copy(&mut file.take(limit + 1), to).context("This theme file is damaged")?;
@@ -178,7 +192,7 @@ fn entry(zip: &mut ZipArchive<impl Read + Seek>, name: &str, limit: u64, to: &mu
 }
 
 /// Swaps old ids for new ones in values and keys.
-fn renamed(v: Value, ids: &HashMap<String, String>) -> Value {
+pub fn renamed(v: Value, ids: &HashMap<String, String>) -> Value {
     let swap = |s: String| ids.get(&s).cloned().unwrap_or(s);
     match v {
         Value::String(s) => Value::String(swap(s)),
@@ -206,34 +220,8 @@ pub fn import(store: &Store, library: &Path, path: &Path) -> Result<Value> {
         bail!("This theme file is damaged");
     }
 
-    let work = library.join(format!("import-{}", Uuid::new_v4()));
-    fs::create_dir_all(&work)?;
-    let mut added: Vec<Asset> = vec![];
-    let result = (|| {
-        let mut ids = HashMap::new();
-        for p in &m.assets {
-            // Ids and extensions become part of a path, so accept only what we would write ourselves.
-            Uuid::parse_str(&p.id).context("This theme file is damaged")?;
-            let known = media::kind_of(Path::new(&format!("x.{}", p.ext))).is_ok_and(|k| k == p.kind);
-            if !known || !p.ext.chars().all(|c| c.is_ascii_alphanumeric()) {
-                bail!("This theme contains a file type the studio doesn't use");
-            }
-            let temp: PathBuf = work.join(format!("file.{}", p.ext));
-            entry(&mut zip, &p.file(), FILE_LIMIT, &mut File::create(&temp)?)?;
-            let mut asset = match p.kind {
-                Kind::Audio => media::import_sound(library, &temp, Some(&title(&p.name)))?,
-                _ => media::import(library, &temp, Some(&title(&p.name)))?,
-            };
-            if p.kind == Kind::Video {
-                added.push(asset.clone()); // so a bad still also cleans up the copied video
-                let mut png = vec![];
-                entry(&mut zip, &p.still(), FILE_LIMIT, &mut png)?;
-                media::attach_still(&mut asset, &image::load_from_memory(&png).context("This theme file is damaged")?)?;
-                added.pop();
-            }
-            ids.insert(p.id.clone(), asset.id.clone());
-            added.push(asset);
-        }
+    adding(store, |added| {
+        let mut ids = read_assets(store, &mut zip, library, &m.assets, added)?;
         for c in &m.characters {
             let recipe: Recipe = serde_json::from_value(c.doc["recipe"].clone()).context("This theme file is damaged")?;
             let drawn = recipe.clips.iter().filter_map(|c| c.drawn.as_ref()).all(|d| ids.contains_key(&d.asset_id));
@@ -242,16 +230,18 @@ pub fn import(store: &Store, library: &Path, path: &Path) -> Result<Value> {
             }
             ids.insert(c.id.clone(), Uuid::new_v4().to_string());
         }
-        for a in &added {
-            store.save_asset(a)?;
-        }
         let characters = m.characters.into_iter()
             .map(|c| store.save(Shelf::Characters, &ids[&c.id], &title(&c.name), &renamed(c.doc, &ids)))
             .collect::<Result<Vec<_>>>()?;
         let theme = store.save(Shelf::Themes, &Uuid::new_v4().to_string(), &title(&m.theme.name), &renamed(m.theme.doc, &ids))?;
         Ok(json!({ "theme": theme, "characters": characters, "assets": added }))
-    })();
-    fs::remove_dir_all(&work).ok();
+    })
+}
+
+/// Runs something that adds pictures, and takes them all away again if it fails.
+pub fn adding(store: &Store, work: impl FnOnce(&mut Vec<Asset>) -> Result<Value>) -> Result<Value> {
+    let mut added: Vec<Asset> = vec![];
+    let result = work(&mut added);
     if result.is_err() {
         for a in &added {
             store.delete_asset(&a.id).ok();
@@ -260,6 +250,42 @@ pub fn import(store: &Store, library: &Path, path: &Path) -> Result<Value> {
             }
         }
     }
+    result
+}
+
+/// Brings the listed pictures into the library and returns their new ids by old id.
+pub fn read_assets(store: &Store, zip: &mut ZipArchive<File>, library: &Path, pictures: &[Picture], added: &mut Vec<Asset>) -> Result<HashMap<String, String>> {
+    let work = library.join(format!("import-{}", Uuid::new_v4()));
+    fs::create_dir_all(&work)?;
+    let result = (|| {
+        let mut ids = HashMap::new();
+        for p in pictures {
+            // Ids and extensions become part of a path, so accept only what we would write ourselves.
+            Uuid::parse_str(&p.id).context("This theme file is damaged")?;
+            let known = media::kind_of(Path::new(&format!("x.{}", p.ext))).is_ok_and(|k| k == p.kind);
+            if !known || !p.ext.chars().all(|c| c.is_ascii_alphanumeric()) {
+                bail!("This theme contains a file type the studio doesn't use");
+            }
+            let temp: PathBuf = work.join(format!("file.{}", p.ext));
+            entry(zip, &p.file(), FILE_LIMIT, &mut File::create(&temp)?)?;
+            let mut asset = match p.kind {
+                Kind::Audio => media::import_sound(library, &temp, Some(&title(&p.name)))?,
+                _ => media::import(library, &temp, Some(&title(&p.name)))?,
+            };
+            if p.kind == Kind::Video {
+                added.push(asset.clone()); // so a bad still also cleans up the copied video
+                let mut png = vec![];
+                entry(zip, &p.still(), FILE_LIMIT, &mut png)?;
+                media::attach_still(&mut asset, &image::load_from_memory(&png).context("This theme file is damaged")?)?;
+                added.pop();
+            }
+            ids.insert(p.id.clone(), asset.id.clone());
+            store.save_asset(&asset)?;
+            added.push(asset);
+        }
+        Ok(ids)
+    })();
+    fs::remove_dir_all(&work).ok();
     result
 }
 

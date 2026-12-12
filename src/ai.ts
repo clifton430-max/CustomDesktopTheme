@@ -1,11 +1,15 @@
 /** Follows theme generation and puts finished parts into the theme as they arrive. */
 import { create } from "zustand";
-import { api, type Account, type Generation, type Layer, type Theme, type ThemeDoc } from "./lib/api";
+import { api, type Account, type Applied, type Generation, type Guides, type Layer, type Order, type Target, type Theme, type ThemeDoc } from "./lib/api";
+import type { Snapshot } from "./skills/model";
+import { choose, recipeFrom, record } from "./skills/store";
 import { pictureLayer } from "./layers/model";
 import { addCharacter, attempt, editTheme, keepAsset, rename, say, useStudio } from "./store";
 
-interface AiState { account: Account | null; checking: boolean; waiting: boolean; job: Generation | null; startedAt: number }
-export const useAi = create<AiState>(() => ({ account: null, checking: false, waiting: false, job: null, startedAt: 0 }));
+interface AiState { account: Account | null; checking: boolean; waiting: boolean; job: Generation | null; startedAt: number;
+  /** The last one that finished, for screens that wait for it. */
+  finished: Generation | null }
+export const useAi = create<AiState>(() => ({ account: null, checking: false, waiting: false, job: null, startedAt: 0, finished: null }));
 const { getState: get, setState: set } = useAi;
 
 export async function checkAccount() {
@@ -36,37 +40,71 @@ function shape(): string {
     .reduce((a, b) => (Math.abs(b[1] - r) < Math.abs(a[1] - r) ? b : a))[0];
 }
 
-async function start(order: Parameters<typeof api.generate>[0]) {
+/** Skills behind the running job, for settings that apply to what it makes. */
+let using: Applied[] = [];
+/** The picture being redrawn, so the new one can take its place. */
+let improving: string | null = null;
+
+async function start(order: Partial<Order> & { themeId: string }) {
+  using = order.applied ?? [];
+  improving = order.improve?.assetId ?? null;
   const job = await attempt(() => api.generate(order));
-  if (!job) return;
-  set({ job, startedAt: Date.now() });
+  if (!job) return null;
+  set({ job, startedAt: Date.now(), finished: null });
   void follow();
+  return job.id;
 }
 
+/** What the person's uploads are, leaving out pictures made here. */
+const uploads = (theme: Theme) => theme.doc.references.filter((r) => !theme.doc.generated?.includes(r));
+const backdrop = (theme: Theme) => (theme.doc.wallpaperId ? [theme.doc.wallpaperId] : theme.doc.references.slice(0, 1));
+
+export const targetsOf = (theme: Theme): Target[] => [...(theme.doc.include.includes("wallpaper") ? ["wallpaper" as const] : []), ...(theme.doc.include.includes("companion") ? ["character" as const] : [])];
+
 export function createWithAi(theme: Theme) {
-  const made = theme.doc.generated ?? [];
+  const targets = targetsOf(theme), { guides, applied } = choose(theme, targets, theme.doc.prompt);
   return start({
-    themeId: theme.id, brief: theme.doc.prompt, references: theme.doc.references.filter((r) => !made.includes(r)),
-    wallpaper: theme.doc.include.includes("wallpaper"), character: theme.doc.include.includes("companion"), shape: shape(), findEyes: null, drawLayer: null, icons: null,
+    themeId: theme.id, brief: theme.doc.prompt, references: uploads(theme), wallpaper: targets.includes("wallpaper"), character: targets.includes("character"), shape: shape(), guides, applied,
   });
 }
 
 export function findEyes(theme: Theme) {
   if (!theme.doc.wallpaperId) return;
-  return start({ themeId: theme.id, brief: "", references: [], wallpaper: false, character: false, shape: "", findEyes: theme.doc.wallpaperId, drawLayer: null, icons: null });
+  return start({ themeId: theme.id, findEyes: theme.doc.wallpaperId });
 }
 
 /** One see-through picture that matches the wallpaper, added as a layer. */
 export function drawLayer(theme: Theme, what: string) {
-  const references = theme.doc.wallpaperId ? [theme.doc.wallpaperId] : theme.doc.references.slice(0, 1);
-  return start({ themeId: theme.id, brief: "", references, wallpaper: false, character: false, shape: "", findEyes: null, drawLayer: what, icons: null });
+  const { guides, applied } = choose(theme, ["layer"], what);
+  return start({ themeId: theme.id, references: backdrop(theme), drawLayer: what, guides, applied });
 }
 
 /** A family of folder icons in the wallpaper's style. */
 export function drawIcons(theme: Theme, wishes: string) {
-  const references = theme.doc.wallpaperId ? [theme.doc.wallpaperId] : theme.doc.references.slice(0, 1);
-  return start({ themeId: theme.id, brief: "", references, wallpaper: false, character: false, shape: "", findEyes: null, drawLayer: null, icons: wishes });
+  const { guides, applied } = choose(theme, ["icons"], wishes);
+  return start({ themeId: theme.id, references: backdrop(theme), icons: wishes, guides, applied });
 }
+
+/** Redraws one result with a change, keeping the rest. */
+export function improveResult(theme: Theme, target: Target, assetId: string, what: string) {
+  const { guides, applied } = choose(theme, [target], what);
+  return start({ themeId: theme.id, shape: shape(), improve: { target, assetId, what }, guides, applied });
+}
+
+/**
+ * Makes a recorded generation again. With its prompts on record they are sent word for word; older ones
+ * start over from the same brief and references.
+ */
+export function makeAgain(snapshot: Snapshot, themeId: string, vary: boolean) {
+  const { order, calls } = snapshot.doc, drawn = calls.filter((c) => !c.schema);
+  if (drawn.length) return start({ themeId, brief: order.brief, references: order.references, shape: order.shape, applied: snapshot.doc.applied, replay: { calls, vary } });
+  const brief = `${order.brief ?? ""}${vary ? "\nMake a new variation: same style and mood, different pose and composition." : ""}`;
+  return start({ themeId, brief, references: order.references ?? [], wallpaper: !!order.wallpaper, character: !!order.character, shape: order.shape ?? shape() });
+}
+
+/** The same request twice, changed only by the skills on each side. Uses two generations. */
+export const compare = (theme: Theme, target: Target, brief: string, sides: [Guides, Guides]) =>
+  start({ themeId: theme.id, brief, references: target === "layer" || target === "icons" ? backdrop(theme) : uploads(theme), shape: shape(), compare: { target, sides } });
 
 /** Puts a finished set in the theme, keeping the old one a click away. */
 export function putIcons(theme: Theme, made: Generation["icons"]) {
@@ -101,7 +139,12 @@ async function apply(job: Generation) {
   if (job.layer && once("layer")) {
     keepAsset(job.layer);
     const t = theme();
-    if (t) editTheme(t.id, { layers: [...(t.doc.layers ?? []), { ...pictureLayer(job.layer), size: 0.22 } as Layer] });
+    const layers = t?.doc.layers ?? [], old = layers.find((l) => l.kind === "picture" && l.options.assetId === improving);
+    if (t && old?.kind === "picture") {
+      // Same place and settings, with the earlier one hidden underneath in case it was better.
+      const next = { ...structuredClone(old), id: crypto.randomUUID(), options: { ...old.options, assetId: job.layer.id } };
+      editTheme(t.id, { layers: layers.flatMap((l) => (l.id === old.id ? [{ ...l, hidden: true } as Layer, next as Layer] : [l])) });
+    } else if (t) editTheme(t.id, { layers: [...layers, { ...pictureLayer(job.layer), size: 0.22 } as Layer] });
   }
   if (job.icons.length && once("icons")) {
     const t = theme();
@@ -109,10 +152,11 @@ async function apply(job: Generation) {
   }
   if (job.character && once("character")) {
     keepAsset(job.character);
-    const c = await addCharacter(job.character, theme()?.name ?? "Companion", "poses");
+    const c = await addCharacter(job.character, theme()?.name ?? "Companion", "poses", recipeFrom(using));
     if (c && theme()) {
       const side = theme()!.doc.companion?.side ?? "right";
-      editTheme(job.themeId, { companion: { characterId: c.id, clip: 0, side, scale: 2, roam: true } });
+      const behind = theme()!.doc.companion?.behind;
+      editTheme(job.themeId, { companion: { characterId: c.id, clip: 0, side, scale: 2, roam: true, ...(behind && { behind }) } });
     }
   }
 }
@@ -132,7 +176,8 @@ export async function follow() {
       await apply(job);
       if (job.done) {
         if (job.error && job.error !== "Stopped") say(job.error, { bad: true });
-        set({ job: null, startedAt: 0 });
+        if (job.recorded) await record(job.id);
+        set({ job: null, startedAt: 0, finished: job });
         void checkAccount();
         break;
       }

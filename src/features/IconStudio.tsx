@@ -7,6 +7,8 @@ import { api, fileUrl, pickFolders, SLOTS, type DressedFolder, type Slot, type T
 import { activeTheme, assetById, attempt, say, useStudio } from "../store";
 import { useThemeSkin } from "../widgets/WidgetView";
 import { STEPS } from "./Creator";
+import { Plan } from "./skills/Plan";
+import { ResultBar } from "./skills/ResultBar";
 import { input } from "./WidgetPanels";
 import { NeedsTheme } from "./WidgetStudio";
 
@@ -80,6 +82,7 @@ function Studio({ theme }: { theme: Theme }) {
         <div className="flex h-14 shrink-0 items-center gap-2 border-t border-line/60 px-4">
           <p className="truncate text-muted">{folders.length ? `${folders.length} ${folders.length === 1 ? "folder wears" : "folders wear"} an icon from here` : "No folders changed yet. Pick an icon, then choose folders for it."}</p>
           <span className="flex-1" />
+          {icons.length > 0 && <ResultBar result={{ kind: "icons", theme }} />}
           {folders.length > 0 && <Button icon={<ArrowCounterClockwise size={17} />} disabled={busy} onClick={() => void run(() => api.undressFolders(null), "Your folders look the way they did before")}>Restore all folders</Button>}
           {outdated.length > 0 && <Button look="primary" disabled={busy} onClick={() => void run(() => api.dressFolders(outdated.map((f) => ({ path: f.path, slot: f.slot, assetId: icons.find((i) => i.slot === f.slot)!.assetId }))), "Your folders match this theme")}>Update {outdated.length} {outdated.length === 1 ? "folder" : "folders"} to this set</Button>}
         </div>
@@ -99,6 +102,7 @@ function Studio({ theme }: { theme: Theme }) {
                 <form className="space-y-2 pb-2" onSubmit={(e) => { e.preventDefault(); void drawIcons(theme, wishes); }}>
                   <textarea aria-label="Wishes for the icons" rows={2} maxLength={600} value={wishes} onChange={(e) => setWishes(e.target.value)} placeholder="Anything special, such as little horns on each folder" className={`${input} h-auto resize-y py-2`} />
                   <Button type="submit" look="primary" className="w-full" icon={<MagicWand size={17} />} disabled={busy}>Draw with ChatGPT</Button>
+                  <Plan theme={theme} targets={["icons"]} brief={wishes} />
                   <p className="text-sm text-muted">Nine illustrated folders in your wallpaper's style. Sends the wallpaper to OpenAI and takes about a minute.</p>
                 </form>
               )}

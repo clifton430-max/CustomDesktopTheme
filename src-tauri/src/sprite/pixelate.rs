@@ -6,12 +6,12 @@ use image::{Rgba, RgbaImage};
 const BAYER: [[f32; 4]; 4] =
     [[0., 8., 2., 10.], [12., 4., 14., 6.], [3., 11., 1., 9.], [15., 7., 13., 5.]];
 
-pub fn pixelate(cut: &RgbaImage, height: u32, colors: usize, outline: bool, dither: bool) -> RgbaImage {
-    pixelate_all(&[(cut, height)], colors, outline, dither).remove(0)
+pub fn pixelate(cut: &RgbaImage, height: u32, colors: usize, fixed: &[[u8; 3]], outline: bool, dither: bool) -> RgbaImage {
+    pixelate_all(&[(cut, height)], colors, fixed, outline, dither).remove(0)
 }
 
 /// Several pictures, each to its own height, drawn from one shared palette.
-pub fn pixelate_all(cuts: &[(&RgbaImage, u32)], colors: usize, outline: bool, dither: bool) -> Vec<RgbaImage> {
+pub fn pixelate_all(cuts: &[(&RgbaImage, u32)], colors: usize, fixed: &[[u8; 3]], outline: bool, dither: bool) -> Vec<RgbaImage> {
     let grids: Vec<(u32, u32, Vec<Option<Lab>>)> = cuts
         .iter()
         .map(|(cut, height)| {
@@ -25,7 +25,11 @@ pub fn pixelate_all(cuts: &[(&RgbaImage, u32)], colors: usize, outline: bool, di
         })
         .collect();
     let solid: Vec<Lab> = grids.iter().flat_map(|g| g.2.iter().flatten().copied()).collect();
-    let palette: Vec<Lab> = kmeans(&solid, colors).into_iter().map(|c| c.0).collect();
+    let palette: Vec<Lab> = if fixed.is_empty() {
+        kmeans(&solid, colors).into_iter().map(|c| c.0).collect()
+    } else {
+        fixed.iter().map(|c| rgb_to_lab(*c)).collect()
+    };
     grids.into_iter().map(|(w, h, cells)| paint(w, h, &cells, &palette, outline, dither)).collect()
 }
 

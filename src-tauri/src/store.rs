@@ -21,6 +21,12 @@ pub fn now() -> i64 {
 pub enum Shelf {
     Themes,
     Characters,
+    Skills,
+    Collections,
+    Memories,
+    /// Records of generations. Kept only for a while unless the person saves one.
+    Snapshots,
+    Feedback,
 }
 
 impl Shelf {
@@ -28,6 +34,11 @@ impl Shelf {
         match self {
             Shelf::Themes => "themes",
             Shelf::Characters => "characters",
+            Shelf::Skills => "skills",
+            Shelf::Collections => "collections",
+            Shelf::Memories => "memories",
+            Shelf::Snapshots => "snapshots",
+            Shelf::Feedback => "feedback",
         }
     }
 }
@@ -54,8 +65,16 @@ impl Store {
                 created INTEGER NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, created INTEGER NOT NULL, doc TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-             PRAGMA user_version = 1;",
+             CREATE TABLE IF NOT EXISTS skill_versions (skill TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL,
+                note TEXT NOT NULL, created INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (skill, version));
+             CREATE TABLE IF NOT EXISTS skill_usage (skill TEXT PRIMARY KEY, uses INTEGER NOT NULL, last INTEGER NOT NULL);
+             PRAGMA user_version = 2;",
         )?;
+        for shelf in [Shelf::Skills, Shelf::Collections, Shelf::Memories, Shelf::Snapshots, Shelf::Feedback] {
+            db.execute_batch(&format!(
+                "CREATE TABLE IF NOT EXISTS {} (id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                    created INTEGER NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL);", shelf.table()))?;
+        }
         Ok(Self(Mutex::new(db)))
     }
 
@@ -96,6 +115,60 @@ impl Store {
 
     pub fn delete(&self, shelf: Shelf, id: &str) -> Result<()> {
         self.db().execute(&format!("DELETE FROM {} WHERE id = ?1", shelf.table()), [id])?;
+        Ok(())
+    }
+
+    /// Keeps a copy of a skill as it is now. Versions count up from 1 and are never changed.
+    pub fn keep_version(&self, skill: &str, name: &str, note: &str, doc: &Value) -> Result<i64> {
+        Ok(self.db().query_row(
+            "INSERT INTO skill_versions (skill, version, name, note, created, doc)
+             VALUES (?1, (SELECT COALESCE(MAX(version), 0) + 1 FROM skill_versions WHERE skill = ?1), ?2, ?3, ?4, ?5) RETURNING version",
+            params![skill, name, note, now(), doc.to_string()],
+            |r| r.get(0),
+        )?)
+    }
+
+    pub fn versions(&self, skill: &str) -> Result<Vec<Value>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT version, name, note, created, doc FROM skill_versions WHERE skill = ?1 ORDER BY version DESC")?;
+        let rows = q.query_map([skill], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?)))?;
+        rows.map(|r| {
+            let (version, name, note, created, doc) = r?;
+            Ok(serde_json::json!({ "version": version, "name": name, "note": note, "created": created, "doc": serde_json::from_str::<Value>(&doc)? }))
+        })
+        .collect()
+    }
+
+    pub fn forget_versions(&self, skill: &str) -> Result<()> {
+        let db = self.db();
+        db.execute("DELETE FROM skill_versions WHERE skill = ?1", [skill])?;
+        db.execute("DELETE FROM skill_usage WHERE skill = ?1", [skill])?;
+        Ok(())
+    }
+
+    /// Counted apart from the skill, so using one doesn't look like changing it.
+    pub fn count_use(&self, skill: &str) -> Result<()> {
+        self.db().execute(
+            "INSERT INTO skill_usage (skill, uses, last) VALUES (?1, 1, ?2) ON CONFLICT(skill) DO UPDATE SET uses = uses + 1, last = ?2",
+            params![skill, now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn usage(&self) -> Result<Value> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT skill, uses, last FROM skill_usage")?;
+        let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, serde_json::json!({ "uses": r.get::<_, i64>(1)?, "last": r.get::<_, i64>(2)? }))))?;
+        Ok(Value::Object(rows.collect::<rusqlite::Result<_>>()?))
+    }
+
+    /// Drops the oldest records nobody chose to save.
+    pub fn prune_snapshots(&self, most: usize) -> Result<()> {
+        self.db().execute(
+            "DELETE FROM snapshots WHERE COALESCE(json_extract(doc, '$.saved'), 0) = 0 AND id NOT IN
+                (SELECT id FROM snapshots WHERE COALESCE(json_extract(doc, '$.saved'), 0) = 0 ORDER BY created DESC LIMIT ?1)",
+            [most as i64],
+        )?;
         Ok(())
     }
 

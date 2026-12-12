@@ -1,10 +1,10 @@
 //! Everything the UI can ask for. One typed request enum, mirrored in `src/lib/api.ts`.
 
 use crate::{
-    ai::{self, codex::Codex, theme::{Job, Order}, Provider},
+    ai::{self, codex::Codex, learn, theme::{self, Job, Order}, Provider},
     archive, aseprite, icons,
     live::{self, Control, Live, TodoChange},
-    media,
+    media, skillfile,
     sprite::{self, Recipe},
     store::{Shelf, Store},
 };
@@ -32,6 +32,22 @@ pub enum Request {
     DeleteAsset { asset_id: String },
     SaveRecord { shelf: Shelf, id: Option<String>, name: String, doc: Value },
     DeleteRecord { shelf: Shelf, id: String },
+    /// Everything skills and memory need, loaded apart from the themes.
+    LoadSkills,
+    /// Saves a skill and keeps this state in its history.
+    SaveSkill { id: Option<String>, name: String, doc: Value, note: String },
+    SkillVersions { id: String },
+    ExtractSkill { liked: learn::Liked },
+    ImproveSkill { skill: Value },
+    SuggestMemories { reaction: learn::Reaction },
+    /// Saves skills as one file that another copy of the studio can open.
+    ExportSkills { ids: Vec<String>, documents: Vec<skillfile::Document>, path: PathBuf },
+    ExportClaudeSkill { folder: PathBuf, slug: String, text: String, references: Vec<skillfile::Reference> },
+    WriteText { path: PathBuf, text: String },
+    OpenSkills { path: PathBuf },
+    /// A part of a picture as its own picture. Values are fractions of its size.
+    CropAsset { asset_id: String, x: f32, y: f32, width: f32, height: f32 },
+    RunScript { asset_id: String, recipe: Recipe, source: String, approved: String },
     ExportTheme { id: String, path: PathBuf },
     ImportTheme { path: PathBuf },
     /// Keeps an icon drawn by the UI.
@@ -142,6 +158,9 @@ impl Studio {
             }
             Request::DeleteRecord { shelf, id } => {
                 self.store.delete(shelf, &id)?;
+                if matches!(shelf, Shelf::Skills) {
+                    self.store.forget_versions(&id)?;
+                }
                 Value::Null
             }
             Request::ExportTheme { id, path } => {
@@ -156,6 +175,61 @@ impl Studio {
             Request::Folders => json!(icons::folders(&self.store)?),
             Request::DressFolders { folders } => json!(icons::dress(&self.store, &self.root.join("icons"), folders)?),
             Request::UndressFolders { paths } => json!(icons::undress(&self.store, paths)?),
+            Request::LoadSkills => json!({
+                "skills": self.store.list(Shelf::Skills)?,
+                "collections": self.store.list(Shelf::Collections)?,
+                "memories": self.store.list(Shelf::Memories)?,
+                "snapshots": self.store.list(Shelf::Snapshots)?,
+                "feedback": self.store.list(Shelf::Feedback)?,
+                "usage": self.store.usage()?,
+                "settings": { "learning": self.store.setting("learning")?, "baseline": self.store.setting("baseline")? },
+            }),
+            Request::SaveSkill { id, name, mut doc, note } => {
+                let name = name.trim();
+                if name.is_empty() {
+                    bail!("Give the skill a name first");
+                }
+                let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+                doc = skillfile::clean(doc);
+                let version = self.store.keep_version(&id, name, &note, &doc)?;
+                doc["version"] = json!(version);
+                json!(self.store.save(Shelf::Skills, &id, name, &doc)?)
+            }
+            Request::SkillVersions { id } => json!(self.store.versions(&id)?),
+            Request::ExtractSkill { liked } => {
+                let (a, b) = (self.viewable(&liked.results, 3)?, self.viewable(&liked.references, 3)?);
+                learn::extract(self.ai.session(Arc::default())?.as_mut(), &liked, &a, &b)?
+            }
+            Request::ImproveSkill { skill } => learn::improve(self.ai.session(Arc::default())?.as_mut(), &skillfile::clean(skill))?,
+            Request::SuggestMemories { reaction } => {
+                let files = self.viewable(&reaction.results, 2)?;
+                learn::remember(self.ai.session(Arc::default())?.as_mut(), &reaction, &files)?
+            }
+            Request::ExportSkills { ids, documents, path } => {
+                skillfile::export(&self.store, &ids, &documents, &path)?;
+                Value::Null
+            }
+            Request::ExportClaudeSkill { folder, slug, text, references } => json!(skillfile::export_claude(&self.store, &folder, &slug, &text, &references)?),
+            Request::WriteText { path, text } => {
+                skillfile::write_text(&path, &text)?;
+                Value::Null
+            }
+            Request::OpenSkills { path } => skillfile::open(&self.store, &self.root.join("assets"), &path)?,
+            Request::CropAsset { asset_id, x, y, width, height } => {
+                let asset = self.store.asset(&asset_id)?;
+                let img = media::still_of(&asset)?;
+                let at = |v: f32, full: u32| (v.clamp(0.0, 1.0) * full as f32).round() as u32;
+                let (l, t) = (at(x, img.width()), at(y, img.height()));
+                let (w, h) = (at(width, img.width()).min(img.width() - l), at(height, img.height()).min(img.height() - t));
+                if w < 4 || h < 4 {
+                    bail!("Choose a larger part of the picture");
+                }
+                json!(self.keep_picture(&format!("Part of {}", asset.name), &img.crop_imm(l, t, w, h).to_rgba8())?)
+            }
+            Request::RunScript { asset_id, recipe, source, approved } => {
+                let app = self.aseprite()?.context("Aseprite isn't set up. Choose it in Settings")?;
+                json!(aseprite::run_script(&app, &sprite::ase::encode(&self.render(&asset_id, &recipe)?)?, &source, &approved)?)
+            }
             Request::RenderSprite { asset_id, recipe } => {
                 let r = self.render(&asset_id, &recipe)?;
                 let (sheet, _) = sprite::export::sheet(&r);
@@ -207,7 +281,7 @@ impl Studio {
                 json!(saved_at(&path)?)
             }
             Request::SetSetting { key, value } => {
-                if !["mode", "activeTheme"].contains(&key.as_str()) {
+                if !["mode", "activeTheme", "learning", "baseline"].contains(&key.as_str()) {
                     bail!("Unknown setting {key}");
                 }
                 self.store.set_setting(&key, value.as_deref())?;
@@ -253,16 +327,32 @@ impl Studio {
         if slot.as_ref().is_some_and(|j| !j.read().done) {
             bail!("Another theme is still being made");
         }
-        if order.references.is_empty() && order.brief.trim().is_empty() && order.find_eyes.is_none() && order.draw_layer.is_none() && order.icons.is_none() {
+        if order.references.is_empty() && order.brief.trim().is_empty() && order.find_eyes.is_none() && order.draw_layer.is_none() && order.icons.is_none()
+            && order.replay.is_none() && order.improve.is_none() {
             bail!("Add a picture or describe the theme first");
         }
         let job = Job::new(&order);
         *slot = Some(job.clone());
         let (studio, running) = (self.clone(), job.clone());
         std::thread::spawn(move || {
-            let result = studio.ai.session(running.stop.clone()).and_then(|mut s| {
-                ai::theme::run(s.as_mut(), &studio.store, &studio.root.join("assets"), &order, &running)
-            });
+            let library = studio.root.join("assets");
+            let started = std::time::Instant::now();
+            let result = if order.compare.is_some() {
+                (0..2).try_for_each(|side| {
+                    let mut s = studio.ai.session(running.stop.clone())?;
+                    theme::sample(s.as_mut(), &studio.store, &library, &order, &running, side)
+                })
+            } else {
+                studio.ai.session(running.stop.clone()).and_then(|mut s| {
+                    let (result, about, calls) = theme::run_recorded(s.as_mut(), &studio.store, &library, &order, &running);
+                    if order.find_eyes.is_none() {
+                        // A record that can't be kept is no reason to lose the result.
+                        let kept = studio.record(&order, &running, about, &calls, started.elapsed().as_secs()).unwrap_or(false);
+                        running.update(|p| p.recorded = kept);
+                    }
+                    result
+                })
+            };
             running.update(|p| {
                 p.error = result.err().map(|e| format!("{e:#}"));
                 p.done = true;
@@ -271,15 +361,54 @@ impl Studio {
         Ok(job)
     }
 
+    /// Writes down a generation that produced something, and counts the skills it used.
+    fn record(&self, order: &Order, job: &Job, about: Value, calls: &[ai::record::Call], seconds: u64) -> Result<bool> {
+        let p = job.read();
+        let id = |a: &Option<media::Asset>| a.as_ref().map(|a| a.id.clone());
+        let made = p.wallpaper.is_some() || p.character.is_some() || p.layer.is_some() || !p.icons.is_empty();
+        if !made {
+            return Ok(false);
+        }
+        let doc = json!({
+            "schemaVersion": 1, "saved": false, "themeId": order.theme_id, "app": env!("CARGO_PKG_VERSION"), "seconds": seconds,
+            "order": {
+                "brief": order.brief, "references": order.references, "wallpaper": order.wallpaper, "character": order.character,
+                "shape": order.shape, "drawLayer": order.draw_layer, "icons": order.icons, "improve": order.improve, "guides": order.guides,
+            },
+            "about": about, "calls": calls, "applied": order.applied,
+            "outputs": {
+                "wallpaper": id(&p.wallpaper), "character": id(&p.character), "layer": id(&p.layer),
+                "icons": p.icons.iter().map(|i| json!({ "slot": i.slot, "assetId": i.asset.id })).collect::<Vec<_>>(), "eyes": p.eyes,
+            },
+        });
+        self.store.save(Shelf::Snapshots, &p.id, p.name.as_deref().unwrap_or("Generation"), &skillfile::clean(doc))?;
+        self.store.prune_snapshots(40)?;
+        for s in order.applied.as_array().into_iter().flatten().filter(|s| s["kind"] == "skill") {
+            if let Some(id) = s["id"].as_str() {
+                self.store.count_use(id)?;
+            }
+        }
+        Ok(true)
+    }
+
     fn render(&self, asset_id: &str, recipe: &Recipe) -> Result<sprite::Rendered> {
         sprite::render(&media::still_of(&self.store.asset(asset_id)?)?, recipe, &|id| media::still_of(&self.store.asset(id)?))
     }
 
+    /// Files to show the AI, at most `most` of them. Pictures that are gone are skipped.
+    fn viewable(&self, ids: &[String], most: usize) -> Result<Vec<PathBuf>> {
+        Ok(ids.iter().filter_map(|id| self.store.asset(id).ok()).take(most).map(|a| theme::viewable(&a)).collect())
+    }
+
     fn keep_frames(&self, name: &str, strip: &RgbaImage) -> Result<media::Asset> {
+        self.keep_picture(&format!("{name} frames.png"), strip)
+    }
+
+    fn keep_picture(&self, name: &str, strip: &RgbaImage) -> Result<media::Asset> {
         let library = self.root.join("assets");
-        let temp = library.join(format!("frames-{}.png", uuid::Uuid::new_v4()));
+        let temp = library.join(format!("new-{}.png", uuid::Uuid::new_v4()));
         strip.save(&temp)?;
-        let asset = media::import(&library, &temp, Some(&format!("{name} frames.png")));
+        let asset = media::import(&library, &temp, Some(&format!("{}.png", name.trim_end_matches(".png"))));
         fs::remove_file(&temp).ok();
         let asset = asset?;
         self.store.save_asset(&asset)?;
@@ -295,8 +424,10 @@ impl Studio {
     }
 
     fn delete_asset(&self, id: &str) -> Result<Value> {
-        for shelf in [Shelf::Themes, Shelf::Characters] {
-            if let Some(user) = self.store.list(shelf)?.iter().find(|r| r.doc.to_string().contains(id)) {
+        for shelf in [Shelf::Themes, Shelf::Characters, Shelf::Skills, Shelf::Snapshots] {
+            // Records nobody saved are only a short history and don't hold on to anything.
+            let kept = |r: &&crate::store::Record| !matches!(shelf, Shelf::Snapshots) || r.doc["saved"] == true;
+            if let Some(user) = self.store.list(shelf)?.iter().filter(kept).find(|r| r.doc.to_string().contains(id)) {
                 bail!("“{}” uses this upload. Remove it there first", user.name);
             }
         }
@@ -383,5 +514,58 @@ mod tests {
             assert!(call(&s, json!({ "op": "importAsset", "path": p })).is_err());
         }
         assert_eq!(fs::read_dir(dir.path().join("lib/assets")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn skills_keep_their_history_across_restarts() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Studio::open(dir.path()).unwrap();
+        let save = |s: &Arc<Studio>, id: Value, rules: &str, note: &str| call(s, json!({ "op": "saveSkill", "id": id, "name": "Crisp", "doc": { "rules": rules }, "note": note })).unwrap();
+        let a = save(&s, Value::Null, "one", "Created");
+        save(&s, a["id"].clone(), "two sk-abcdefghijklmnopqrstuvwx", "Edited");
+        s.store.count_use(a["id"].as_str().unwrap()).unwrap();
+        drop(s);
+        let s = Studio::open(dir.path()).unwrap();
+        let all = call(&s, json!({ "op": "loadSkills" })).unwrap();
+        assert_eq!((&all["skills"][0]["doc"]["rules"], &all["skills"][0]["doc"]["version"]), (&json!("two [removed]"), &json!(2)));
+        assert_eq!(all["usage"][a["id"].as_str().unwrap()]["uses"], 1);
+        let v = call(&s, json!({ "op": "skillVersions", "id": a["id"] })).unwrap();
+        assert_eq!((v[0]["note"].as_str(), v[1]["doc"]["rules"].as_str()), (Some("Edited"), Some("one")));
+        call(&s, json!({ "op": "deleteRecord", "shelf": "skills", "id": a["id"] })).unwrap();
+        assert!(call(&s, json!({ "op": "skillVersions", "id": a["id"] })).unwrap().as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn saved_records_stay_and_protect_their_pictures() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.png");
+        sprite::tests::figure().save(&src).unwrap();
+        let s = Studio::open(&dir.path().join("lib")).unwrap();
+        let a = call(&s, json!({ "op": "importAsset", "path": src })).unwrap()["id"].clone();
+        for i in 0..5 {
+            s.store.save(Shelf::Snapshots, &format!("s{i}"), "x", &json!({ "saved": i == 0, "outputs": { "wallpaper": a } })).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        s.store.prune_snapshots(2).unwrap();
+        let mut left: Vec<_> = s.store.list(Shelf::Snapshots).unwrap().into_iter().map(|r| r.id).collect();
+        left.sort();
+        assert_eq!(left, ["s0", "s3", "s4"]);
+        assert!(call(&s, json!({ "op": "deleteAsset", "assetId": a })).is_err());
+        call(&s, json!({ "op": "deleteRecord", "shelf": "snapshots", "id": "s0" })).unwrap();
+        call(&s, json!({ "op": "deleteAsset", "assetId": a })).unwrap();
+    }
+
+    /// Version 1.0.0 had no tables for skills.
+    #[test]
+    fn libraries_from_before_skills_still_open() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path()).unwrap();
+        let db = rusqlite::Connection::open(dir.path().join("studio.db")).unwrap();
+        db.execute_batch("CREATE TABLE themes (id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL);
+            INSERT INTO themes VALUES ('t', 'Old', 1, 1, '{\"prompt\":\"hi\"}'); PRAGMA user_version = 1;").unwrap();
+        drop(db);
+        let s = Studio::open(dir.path()).unwrap();
+        assert_eq!(call(&s, json!({ "op": "load" })).unwrap()["themes"][0]["doc"]["prompt"], "hi");
+        assert!(call(&s, json!({ "op": "loadSkills" })).unwrap()["skills"].as_array().unwrap().is_empty());
     }
 }

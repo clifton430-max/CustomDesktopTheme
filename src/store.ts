@@ -7,7 +7,7 @@ import type { Mode } from "./design/skin";
 import { pictureLayer } from "./layers/model";
 import { normalizeCharacter, normalizeTheme, QUIET } from "./lib/normalize";
 
-export type View = "home" | "creator" | "character" | "widgets" | "editor" | "icons" | "sounds" | "library" | "settings";
+export type View = "home" | "creator" | "character" | "widgets" | "editor" | "icons" | "sounds" | "skills" | "library" | "settings";
 export interface Toast { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }
 
 interface State {
@@ -201,13 +201,13 @@ export async function createCharacter(asset: Asset) {
   if (await addCharacter(asset, nameFrom(asset.name, "Untitled character"), "picture")) go("character");
 }
 /** Adds a character without leaving the current screen. */
-export async function addCharacter(asset: Asset, name: string, source: "picture" | "poses") {
+export async function addCharacter(asset: Asset, name: string, source: "picture" | "poses", settings?: Partial<Recipe> | null) {
   const clip = (name: string, motion: Motion, frames: number, fps: number) => ({ name, motion, frames, fps, energy: 1 });
   const recipe: Recipe = source === "picture" ? defaultRecipe : {
     lasso: [], tolerance: 0, height: 96, colors: 32, outline: false, dither: false, poses: true,
     clips: [clip("Idle", "idle", 8, 4), clip("Walk", "walk", 8, 8), clip("Sleep", "sleep", 8, 3), clip("Jump", "jump", 10, 12), clip("Poke", "poke", 8, 12)],
   };
-  const c = await attempt(() => api.save<CharacterDoc>("characters", null, name, { schemaVersion: 1, assetId: asset.id, recipe }));
+  const c = await attempt(() => api.save<CharacterDoc>("characters", null, name, { schemaVersion: 1, assetId: asset.id, recipe: { ...recipe, ...settings } }));
   if (c) set((s) => ({ characters: [c, ...s.characters], characterId: c.id }));
   return c;
 }
