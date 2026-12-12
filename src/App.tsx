@@ -48,10 +48,13 @@ export function App() {
       if (e.key === "o") { e.preventDefault(); void pickAndReceive(); }
     };
     addEventListener("keydown", keys);
+    // The web view's own menu offers to reload the page, which makes no sense in an app.
+    const menu = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("input, textarea, .select-text")) e.preventDefault(); };
+    addEventListener("contextmenu", menu);
     const save = () => void flushAll();
     addEventListener("blur", save);
     addEventListener("pagehide", save);
-    return () => { removeEventListener("keydown", keys); removeEventListener("blur", save); removeEventListener("pagehide", save); };
+    return () => { removeEventListener("keydown", keys); removeEventListener("contextmenu", menu); removeEventListener("blur", save); removeEventListener("pagehide", save); };
   }, []);
 
   const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, icons: IconStudio, editor: ThemeEditor, sounds: SoundStudio, library: Library, settings: Settings }[view];

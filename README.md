@@ -9,9 +9,13 @@ Needs Node 22+, Rust 1.94+ and the [Tauri system requirements](https://tauri.app
 ```sh
 npm install
 npm run app          # development
-npm run app:build    # installable app
+npm run app:build    # tests, then builds the installable app
 npm test             # UI and native tests
 ```
+
+The finished disk image is in `src-tauri/target/release/bundle/dmg`. Open it and drag the app into Applications. It needs macOS 13.3 or later and a Mac with Apple silicon.
+
+The app isn't signed with an Apple developer certificate. On the Mac that built it, it just opens. Anyone else has to allow it once in System Settings, under Privacy & Security. Build files can grow to many gigabytes; `cargo clean --manifest-path src-tauri/Cargo.toml` removes them.
 
 Aseprite is optional. The studio finds standard and Steam installs by itself; any other location can be set in Settings. Without it, sprite sheets, GIFs and `.aseprite` files still export.
 
@@ -65,6 +69,6 @@ macOS has no supported way for an app to change the system cursor, so cursor the
 
 Very low quality sound files (8 kHz, like old voice recordings) longer than two minutes are silent on the Mac, because of its web engine.
 
-GIF wallpapers show their first frame; GIFs added as layers move. Falling petals and other effects keep the processor working while they show, around 15 to 20% of one core. Video playback depends on the formats the operating system supports.
+GIF wallpapers show their first frame; GIFs added as layers move. Falling petals and other effects keep the processor working while they show, around 15 to 20% of one core. Moving the mouse turns the wallpaper, which costs up to about a third of a core while it moves and almost nothing when it stops. Video playback depends on the formats the operating system supports.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.

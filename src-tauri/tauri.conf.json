@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "CustomDesktopTheme",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "app.customdesktoptheme.studio",
   "build": {
     "frontendDist": "../dist",
@@ -38,7 +38,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "app",
+      "dmg"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -46,8 +49,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
+    "category": "GraphicsAndDesign",
+    "shortDescription": "Turns a picture, GIF or video into a live desktop theme",
+    "macOS": {
+      "minimumSystemVersion": "13.3",
+      "signingIdentity": "-"
     }
   }
 }

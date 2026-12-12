@@ -1,13 +1,13 @@
 {
   "name": "custom-desktop-theme",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "app": "tauri dev",
-    "app:build": "tauri build",
+    "app:build": "scripts/release.sh",
     "bridge": "cargo run --manifest-path src-tauri/Cargo.toml --example bridge",
     "test": "vitest run && cargo test --manifest-path src-tauri/Cargo.toml",
     "tauri": "tauri"

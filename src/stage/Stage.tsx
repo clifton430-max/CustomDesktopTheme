@@ -139,9 +139,13 @@ export function Stage({ src, video, scene, frozen = false, className = "" }: { s
     const draw = (time: number) => {
       frame = 0;
       if (!size) return;
-      const box = el.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      // Drawing more pixels than the picture has adds cost and no detail, so stop a little above that.
+      const zoomed = safeZoom(live.current.camera, box.width / box.height);
+      const enough = Math.max(size[0] / box.width, size[1] / box.height) * zoomed * 1.15;
+      const dpr = Math.min(devicePixelRatio, 2, Math.max(0.75, enough));
       const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
-      if (!w || !h) return;
       if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
       const s = live.current, eyes = s.eyes.slice(0, MAX_EYES);
       const amount = still.matches ? 0 : s.camera;

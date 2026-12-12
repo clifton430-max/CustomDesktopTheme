@@ -196,19 +196,20 @@ fn follow(app: AppHandle, mut built: Vec<Screen>, generation: u64) {
                 }
             }
             tick += 1;
-            if tick % 60 == 0 {
+            if tick % 30 == 0 {
                 let asleep = system::asleep();
                 if app.state::<Desktop>().asleep.swap(asleep, Ordering::Relaxed) != asleep {
                     announce(&app);
                 }
             }
-            if tick % 120 == 0 && screens(&app).is_ok_and(|now| !now.is_empty() && now != built) {
+            if tick % 60 == 0 && screens(&app).is_ok_and(|now| !now.is_empty() && now != built) {
                 match build(&app) {
                     Ok(now) => built = now,
                     Err(e) => eprintln!("Couldn't rebuild the desktop: {e}"),
                 }
             }
-            std::thread::sleep(Duration::from_millis(16));
+            // The windows ease toward the cursor on their own, so 30 times a second looks the same as 60.
+            std::thread::sleep(Duration::from_millis(33));
         }
     });
 }

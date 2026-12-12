@@ -69,6 +69,10 @@ src-tauri/examples/bridge.rs   development only
 
 **The widgets window plays the background,** because there is exactly one of it however many screens there are.
 
+**The wallpaper is drawn no finer than its picture.** `Stage.tsx` limits its resolution to slightly more than the image has. On a Retina screen that avoids most of the work.
+
+**Release builds hide paths.** `scripts/release.sh` removes the builder's folder names from the program and fails if any are left.
+
 ## Where the next stages attach
 
 - **Another AI service:** implement `Provider` and `Session` in `ai/`, and choose it in `Studio::open`. Keep any key in the OS keychain, never in the UI.
