@@ -2,7 +2,8 @@
 //! differs. Windows needs its own version of that file (a window parented to WorkerW).
 //!
 //! Each screen gets a `wallpaper-N` window behind the desktop icons. The main screen also gets a
-//! see-through `companion` window that ignores the mouse except over the character itself.
+//! see-through `widgets` window just above the icons and a `companion` window above everything. Both
+//! ignore the mouse except over something that can be clicked.
 
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
@@ -24,6 +25,24 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 
 pub const SETTING: &str = "desktopTheme";
 const COMPANION: &str = "companion";
+const WIDGETS: &str = "widgets";
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Layer {
+    Wallpaper,
+    Widgets,
+    Companion,
+}
+
+impl Layer {
+    fn of(label: &str) -> Option<Self> {
+        match label {
+            WIDGETS => Some(Self::Widgets),
+            COMPANION => Some(Self::Companion),
+            _ => label.starts_with("wallpaper-").then_some(Self::Wallpaper),
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct Desktop {
@@ -40,6 +59,8 @@ struct Screen {
     height: f64,
     /// Space below the Dock's top edge, where a companion shouldn't stand.
     floor: f64,
+    /// Height of the menu bar.
+    top: f64,
     main: bool,
 }
 
@@ -52,7 +73,7 @@ fn screens(app: &AppHandle) -> tauri::Result<Vec<Screen>> {
             let s = m.scale_factor();
             let (p, d, area) = (m.position().to_logical::<f64>(s), m.size().to_logical::<f64>(s), m.work_area());
             let bottom = area.position.to_logical::<f64>(s).y + area.size.to_logical::<f64>(s).height;
-            Screen { x: p.x, y: p.y, width: d.width, height: d.height, floor: (p.y + d.height - bottom).max(0.0), main: Some(*m.position()) == main }
+            Screen { x: p.x, y: p.y, width: d.width, height: d.height, floor: (p.y + d.height - bottom).max(0.0), top: (area.position.to_logical::<f64>(s).y - p.y).max(0.0), main: Some(*m.position()) == main }
         })
         .collect())
 }
@@ -72,12 +93,12 @@ pub fn announce(app: &AppHandle) {
 }
 
 fn windows(app: &AppHandle) -> Vec<WebviewWindow> {
-    app.webview_windows().into_iter().filter(|(l, _)| l.starts_with("wallpaper-") || l == COMPANION).map(|w| w.1).collect()
+    app.webview_windows().into_iter().filter(|(l, _)| Layer::of(l).is_some()).map(|w| w.1).collect()
 }
 
 fn open(app: &AppHandle, label: &str, s: &Screen) -> tauri::Result<WebviewWindow> {
-    let overlay = label == COMPANION;
-    let w = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#floor={}", s.floor).into()))
+    let layer = Layer::of(label).unwrap_or(Layer::Wallpaper);
+    let w = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#floor={}&top={}", s.floor, s.top).into()))
         .title("Desktop theme")
         .position(s.x, s.y)
         .inner_size(s.width, s.height)
@@ -88,12 +109,12 @@ fn open(app: &AppHandle, label: &str, s: &Screen) -> tauri::Result<WebviewWindow
         .focused(false)
         .focusable(false)
         .accept_first_mouse(true)
-        .transparent(overlay)
+        .transparent(layer != Layer::Wallpaper)
         .visible(false)
         .build()?;
     w.set_ignore_cursor_events(true)?;
     let (window, screen) = (w.clone(), *s);
-    app.run_on_main_thread(move || system::place(&window, screen.x, screen.y, screen.width, screen.height, overlay))?;
+    app.run_on_main_thread(move || system::place(&window, screen.x, screen.y, screen.width, screen.height, layer))?;
     Ok(w)
 }
 
@@ -112,6 +133,7 @@ fn build(app: &AppHandle) -> tauri::Result<Vec<Screen>> {
     for (i, s) in all.iter().enumerate() {
         open(app, &format!("wallpaper-{i}"), s)?;
         if s.main {
+            open(app, WIDGETS, s)?;
             open(app, COMPANION, s)?;
         }
     }
@@ -162,6 +184,7 @@ fn follow(app: AppHandle, mut built: Vec<Screen>, generation: u64) {
                     app.emit_to(format!("wallpaper-{i}"), "cursor", local).ok();
                     if s.main {
                         app.emit_to(COMPANION, "cursor", local).ok();
+                        app.emit_to(WIDGETS, "cursor", local).ok();
                     }
                 }
             }
@@ -192,11 +215,11 @@ pub async fn desktop_hide(app: AppHandle) {
     hide(&app);
 }
 
-/// The companion asks for the mouse while the cursor is over it, and gives it back after.
+/// The companion and widgets ask for the mouse while the cursor is over them, and give it back after.
 #[tauri::command]
 pub async fn desktop_grab(window: WebviewWindow, on: bool) -> Result<(), String> {
-    if window.label() != COMPANION {
-        return Err("Only the companion can do this".into());
+    if ![COMPANION, WIDGETS].contains(&window.label()) {
+        return Err("Only the companion and widgets can do this".into());
     }
     window.set_ignore_cursor_events(!on).map_err(|e| e.to_string())
 }

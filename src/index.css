@@ -49,8 +49,10 @@ body {
   -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
 }
 input, textarea { user-select: text; }
-h1, h2, .display { font-family: var(--face-display); font-weight: var(--display-weight); line-height: 1.05; text-wrap: balance; }
-[data-window="companion"] body { background: transparent; }
+@layer base {
+  h1, h2, .display { font-family: var(--face-display); font-weight: var(--display-weight); line-height: 1.05; text-wrap: balance; }
+}
+[data-window="companion"] body, [data-window="widgets"] body { background: transparent; }
 [data-window="wallpaper"] body { background: #000; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: var(--accent); color: var(--on-accent); }
@@ -78,6 +80,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--ground) 70%, transparent
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .rise { animation: rise 0.25s ease-out; }
+@keyframes float { 50% { transform: translateY(-6px); } }
+@keyframes breathe { 50% { transform: scale(1.025); } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
 .sweep { animation: sweep 1.1s ease-in-out infinite; }
 

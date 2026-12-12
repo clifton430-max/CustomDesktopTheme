@@ -127,12 +127,20 @@ export function deriveSkin(
   };
 }
 
+export function voiceVars(v: Voice): Record<string, string> {
+  const voice = VOICES[v];
+  return {
+    "--face-display": `${voice.display}, serif`, "--face-body": `${voice.body}, system-ui, sans-serif`,
+    "--display-weight": String(voice.weight),
+  };
+}
+
+export function skinVars(skin: Skin): Record<string, string> {
+  const colors = Object.fromEntries(Object.entries(skin.colors).map(([k, v]) => [`--${k}`, v]));
+  return { ...colors, "--radius": `${skin.radius}px`, ...voiceVars(skin.voice) };
+}
+
 export function applySkin(skin: Skin, root: HTMLElement = document.documentElement) {
-  for (const [k, v] of Object.entries(skin.colors)) root.style.setProperty(`--${k}`, v);
-  const voice = VOICES[skin.voice];
-  root.style.setProperty("--radius", `${skin.radius}px`);
-  root.style.setProperty("--face-display", `${voice.display}, serif`);
-  root.style.setProperty("--face-body", `${voice.body}, system-ui, sans-serif`);
-  root.style.setProperty("--display-weight", String(voice.weight));
+  for (const [k, v] of Object.entries(skinVars(skin))) root.style.setProperty(k, v);
   root.style.colorScheme = skin.dark ? "dark" : "light";
 }

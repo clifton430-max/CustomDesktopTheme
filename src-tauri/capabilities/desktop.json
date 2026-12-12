@@ -4,6 +4,7 @@
   "description": "What the wallpaper and companion windows may do",
   "windows": [
     "wallpaper-*",
+    "widgets",
     "companion"
   ],
   "permissions": [

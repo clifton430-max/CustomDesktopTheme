@@ -1,11 +1,13 @@
-/** What runs on the real desktop: the wallpaper window and the companion overlay. */
-import { useCallback, useEffect, useRef, useState } from "react";
+/** What runs on the real desktop: the wallpaper, the widgets above the icons, and the companion. */
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { skinVars } from "../design/skin";
 import { api, desktop, type Asset, type Character, type Motion, type Theme } from "../lib/api";
 import { SpritePlayer, useSprite } from "../stage/SpritePlayer";
 import { Stage } from "../stage/Stage";
 import { fileUrl } from "../lib/api";
+import { Bubble, Field, Placed, placedWidgets, speechOf, useThemeSkin, WidgetView } from "../widgets/WidgetView";
 
-interface Scene { theme: Theme; wallpaper: Asset | null; character: Character | null }
+interface Scene { theme: Theme; wallpaper: Asset | null; palette: Asset | null; character: Character | null }
 
 /** The theme on the desktop, reloaded whenever it's edited in the studio. */
 function useDesktopTheme(): Scene | null {
@@ -17,6 +19,7 @@ function useDesktopTheme(): Scene | null {
       set(theme ? {
         theme,
         wallpaper: data.assets.find((a) => a.id === theme.doc.wallpaperId) ?? null,
+        palette: data.assets.find((a) => a.id === theme.doc.paletteId) ?? null,
         character: data.characters.find((c) => c.id === theme.doc.companion?.characterId) ?? null,
       } : null);
     };
@@ -37,17 +40,46 @@ export function DesktopWallpaper() {
 export function DesktopCompanion() {
   const scene = useDesktopTheme();
   if (!scene?.character || !scene.theme.doc.companion) return null;
-  return <Roamer key={scene.character.id} character={scene.character} options={scene.theme.doc.companion} />;
+  return <Roamer key={scene.character.id} character={scene.character} options={scene.theme.doc.companion} speechScale={speechOf(scene.theme)?.scale ?? 1} speech={<Speech theme={scene.theme} palette={scene.palette} />} />;
 }
 
-const floor = Number(new URLSearchParams(location.hash.slice(1)).get("floor")) || 0;
+function Speech({ theme, palette }: { theme: Theme; palette: Asset | null }) {
+  const skin = useThemeSkin(theme, palette);
+  const speech = speechOf(theme);
+  return speech && <div style={{ ...skinVars(skin), zoom: speech.scale } as CSSProperties}><Bubble widget={speech} skin={skin} /></div>;
+}
+
+export function DesktopWidgets() {
+  const scene = useDesktopTheme();
+  // Take the mouse only over something that can be pressed, so icons underneath stay usable.
+  useEffect(() => {
+    let held = false;
+    return desktop.onCursor((x, y) => {
+      const over = !!document.elementFromPoint(x, y)?.closest("button");
+      if (over !== held) { held = over; void desktop.grab(over); }
+    });
+  }, []);
+  return scene && <Widgets theme={scene.theme} palette={scene.palette} />;
+}
+
+function Widgets({ theme, palette }: { theme: Theme; palette: Asset | null }) {
+  const skin = useThemeSkin(theme, palette);
+  return (
+    <Field skin={skin} top={top} floor={floor}>
+      {placedWidgets(theme).map((w) => <Placed key={w.id} widget={w}><WidgetView widget={w} skin={skin} /></Placed>)}
+    </Field>
+  );
+}
+
+const edges = new URLSearchParams(location.hash.slice(1));
+const floor = Number(edges.get("floor")) || 0, top = Number(edges.get("top")) || 0;
 const PLACE = "companionPlace";
 const SLEEP_AFTER = 60_000;
 
-function Roamer({ character, options }: { character: Character; options: NonNullable<Theme["doc"]["companion"]> }) {
+function Roamer({ character, options, speech, speechScale }: { character: Character; options: NonNullable<Theme["doc"]["companion"]>; speech: ReactNode; speechScale: number }) {
   const { clips } = character.doc.recipe;
   const { sprite } = useSprite(character.doc.assetId, character.doc.recipe, 0);
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), bubble = useRef<HTMLDivElement>(null);
   const rest = Math.min(options.clip, clips.length - 1);
   const [clip, setClip] = useState(rest);
   const [left, setLeft] = useState(false);
@@ -68,7 +100,14 @@ function Roamer({ character, options }: { character: Character; options: NonNull
     p.x = Math.min(innerWidth - width / 4, Math.max(width / 4, p.x));
     p.y = Math.min(innerHeight - floor, Math.max(height / 2, p.y));
     box.current.style.transform = `translate(${Math.round(p.x - width / 2)}px, ${Math.round(p.y - height)}px)`;
-  }, [width, height]);
+    // Near an edge, slide the speech inward so it stays readable.
+    const half = (bubble.current?.offsetWidth ?? 0) / 2 + 12;
+    const slide = Math.max(0, half - p.x) - Math.max(0, p.x + half - innerWidth);
+    if (bubble.current) {
+      bubble.current.style.marginLeft = `${slide}px`;
+      bubble.current.style.setProperty("--tail", `calc(50% - ${slide / speechScale}px)`);
+    }
+  }, [width, height, speechScale]);
 
   useEffect(() => {
     if (!width) return;
@@ -79,8 +118,10 @@ function Roamer({ character, options }: { character: Character; options: NonNull
         : { x: options.side === "left" ? width / 2 : innerWidth - width / 2, y: innerHeight - floor };
     }
     place();
+    const speaking = new ResizeObserver(place);
+    if (bubble.current) speaking.observe(bubble.current);
     addEventListener("resize", place);
-    return () => removeEventListener("resize", place);
+    return () => { speaking.disconnect(); removeEventListener("resize", place); };
   }, [width, place, options.side]);
 
   // Choosing the other corner in the studio moves the character there.
@@ -123,6 +164,8 @@ function Roamer({ character, options }: { character: Character; options: NonNull
     });
 
     const step = (now: number) => {
+      // Thirty steps a second is plenty for pixel art and halves the cost of compositing a whole screen.
+      if (mode === "walk" && now - last < 30) { frame = requestAnimationFrame(step); return; }
       const dt = Math.min(now - last, 50);
       last = now;
       if (held.current) { until = now + 4000; frame = requestAnimationFrame(step); return; }
@@ -197,6 +240,9 @@ function Roamer({ character, options }: { character: Character; options: NonNull
   return (
     <div ref={box} className="absolute top-0 left-0 cursor-grab touch-none active:cursor-grabbing">
       {sprite && <SpritePlayer sprite={sprite} clips={clips} clip={clip} scale={scale} flip={left} />}
+      {sprite && clips[clip]?.motion !== "sleep" && (
+        <div ref={bubble} className="pointer-events-none absolute left-1/2" style={{ bottom: sprite.stillHeight * scale + 18, translate: "-50% 0" }}>{speech}</div>
+      )}
     </div>
   );
 }

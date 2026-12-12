@@ -13,7 +13,7 @@ use super::{Access, Account, Provider, Session};
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::PathBuf,
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
@@ -24,6 +24,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+const LIST: Duration = Duration::from_secs(10);
 const REPLY: Duration = Duration::from_secs(30);
 const TURN: Duration = Duration::from_secs(6 * 60);
 const DISABLED: [&str; 11] = [
@@ -63,16 +64,11 @@ fn disable_flags() -> impl Iterator<Item = &'static str> {
 /// Switches off each tool server in the person's own configuration, by name. Codex merges
 /// overrides into that configuration, so an empty list would not remove anything.
 fn server_overrides(program: &PathBuf) -> Result<Vec<String>> {
-    let out = Command::new(program)
-        .args(["mcp", "list", "--json"])
-        .args(disable_flags())
-        .stdin(Stdio::null())
-        .output()
-        .context("Codex wouldn't start")?;
-    if !out.status.success() {
-        bail!("Couldn't check Codex's tools, so nothing was sent");
-    }
-    let servers: Value = serde_json::from_slice(&out.stdout).context("Couldn't read Codex's tools, so nothing was sent")?;
+    let mut list = Command::new(program);
+    list.args(["mcp", "list", "--json"]).args(disable_flags());
+    // Codex occasionally hangs while starting. Asking again gets an answer.
+    let out = output_within(&mut list, LIST).or_else(|_| output_within(&mut list, LIST))?;
+    let servers: Value = serde_json::from_slice(&out).context("Couldn't read Codex's tools, so nothing was sent")?;
     Ok(servers
         .as_array()
         .into_iter()
@@ -81,6 +77,27 @@ fn server_overrides(program: &PathBuf) -> Result<Vec<String>> {
         .filter_map(|s| s["name"].as_str())
         .flat_map(|name| ["-c".to_string(), format!("mcp_servers.{}.enabled=false", key(name))])
         .collect())
+}
+
+fn output_within(command: &mut Command, limit: Duration) -> Result<Vec<u8>> {
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().context("Codex wouldn't start")?;
+    let mut pipe = child.stdout.take().context("Codex wouldn't start")?;
+    let (send, done) = channel();
+    std::thread::spawn(move || {
+        let mut out = vec![];
+        let read = pipe.read_to_end(&mut out).map(|_| out);
+        send.send(read).ok();
+    });
+    let out = done.recv_timeout(limit);
+    if out.is_err() {
+        child.kill().ok();
+    }
+    let status = child.wait()?;
+    match out {
+        Ok(Ok(out)) if status.success() => Ok(out),
+        Ok(_) => bail!("Couldn't check Codex's tools, so nothing was sent"),
+        Err(_) => bail!("Codex took too long to start. Try again"),
+    }
 }
 
 fn key(name: &str) -> String {
@@ -381,6 +398,15 @@ mod tests {
         assert!(feed(full).err().unwrap().to_string().contains("45 minutes"));
         let failed = json!({ "method": "turn/completed", "params": { "turn": { "status": "failed", "error": { "message": "nope", "codexErrorInfo": "other" } } } });
         assert_eq!(feed(failed).err().unwrap().to_string(), "nope");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stuck_program_is_given_up_on() {
+        let start = Instant::now();
+        assert!(output_within(Command::new("sleep").arg("30"), Duration::from_millis(200)).is_err());
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert_eq!(output_within(Command::new("echo").arg("hi"), LIST).unwrap(), b"hi\n");
     }
 
     #[test]

@@ -8,6 +8,7 @@ import { Creator } from "./features/Creator";
 import { Home } from "./features/Home";
 import { Library } from "./features/Library";
 import { Settings } from "./features/Settings";
+import { WidgetStudio } from "./features/WidgetStudio";
 import { native, onFileDrop, pickMedia } from "./lib/api";
 import { activeTheme, assetById, attempt, dismiss, flushAll, go, load, receive, useStudio, type View } from "./store";
 
@@ -15,9 +16,9 @@ const NAV: { view?: View; label: string }[] = [
   { view: "home", label: "Dashboard" },
   { view: "creator", label: "Theme Creator" },
   { view: "character", label: "Character Studio" },
+  { view: "widgets", label: "Widget Studio" },
   { view: "library", label: "Library" },
   { label: "Theme Editor" },
-  { label: "Widget Studio" },
 ];
 const mac = navigator.platform.startsWith("Mac");
 export const pickAndReceive = () => attempt(async () => receive(await pickMedia()));
@@ -47,7 +48,7 @@ export function App() {
     return () => { removeEventListener("keydown", keys); removeEventListener("blur", flushAll); removeEventListener("pagehide", flushAll); };
   }, []);
 
-  const Screen = { home: Home, creator: Creator, character: CharacterStudio, library: Library, settings: Settings }[view];
+  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, library: Library, settings: Settings }[view];
   const dropText = view === "character" ? "Drop to start a new character"
     : view === "creator" && theme ? `Drop to add to ${theme.name}` : "Drop to start a new theme";
 

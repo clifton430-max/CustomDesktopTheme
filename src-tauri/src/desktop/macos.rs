@@ -1,3 +1,4 @@
+use super::Layer;
 use objc2_app_kit::{NSEvent, NSScreen, NSWindow, NSWindowCollectionBehavior};
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
 use tauri::WebviewWindow;
@@ -12,15 +13,21 @@ unsafe extern "C" {
 }
 const DESKTOP: i32 = 2; // kCGDesktopWindowLevelKey: above the system wallpaper, below the icons
 const FLOATING: i32 = 5; // kCGFloatingWindowLevelKey
+const ICONS: i32 = 18; // kCGDesktopIconWindowLevelKey
 
 /// Positions are measured from the top left of the main screen. Runs on the main thread.
-pub fn place(window: &WebviewWindow, x: f64, y: f64, width: f64, height: f64, overlay: bool) {
+pub fn place(window: &WebviewWindow, x: f64, y: f64, width: f64, height: f64, layer: Layer) {
     let (Some(main), Ok(ptr)) = (MainThreadMarker::new(), window.ns_window()) else { return };
     // SAFETY: Tauri returns this window's live NSWindow, and we are on the main thread.
     let Some(ns) = (unsafe { (ptr as *const NSWindow).as_ref() }) else { return };
     let top = NSScreen::screens(main).iter().next().map_or(0.0, |s| s.frame().size.height);
+    let (key, above) = match layer {
+        Layer::Wallpaper => (DESKTOP, 0),
+        Layer::Widgets => (ICONS, 1),
+        Layer::Companion => (FLOATING, 0),
+    };
     // SAFETY: a plain lookup with a valid key.
-    ns.setLevel(unsafe { CGWindowLevelForKey(if overlay { FLOATING } else { DESKTOP }) } as isize);
+    ns.setLevel((unsafe { CGWindowLevelForKey(key) } + above) as isize);
     ns.setCollectionBehavior(
         NSWindowCollectionBehavior::CanJoinAllSpaces
             | NSWindowCollectionBehavior::Stationary

@@ -1,11 +1,12 @@
-import { ArrowCounterClockwise, Desktop as DesktopIcon, Eye as EyeIcon, MagicWand, Plus, Stop, Trash, X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Eye as EyeIcon, MagicWand, Plus, Stop, Trash, X } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type PointerEvent as Drag } from "react";
 import { connect, createWithAi, findEyes, stopWaiting, useAi, withWallpaper } from "../ai";
 import { pickAndReceive } from "../App";
 import { bestAccent, suggestVoice, toLch, VOICES } from "../design/skin";
 import { Button, Choice, EditableName, Group, IconButton, Slider, Toggle } from "../design/ui";
-import { api, desktop, fileUrl, type Analysis, type Asset, type DesktopState, type Eye, type Step, type Theme, type ThemeDoc, type Voice } from "../lib/api";
-import { activeTheme, assetById, attempt, createTheme, editTheme, flushAll, go, rename, useStudio } from "../store";
+import { api, fileUrl, type Analysis, type Asset, type Eye, type Step, type Theme, type ThemeDoc, type Voice } from "../lib/api";
+import { activeTheme, assetById, attempt, createTheme, editTheme, go, rename, useStudio } from "../store";
+import { DesktopButton } from "./DesktopButton";
 import { ThemeStage } from "./ThemeStage";
 
 const PARTS = [["wallpaper", "Wallpaper"], ["companion", "Desktop character"]];
@@ -216,16 +217,6 @@ function Make({ theme }: { theme: Theme }) {
       <p className="text-sm text-muted">Sends this brief and your references to OpenAI. Takes a minute or two and counts toward your plan{account.usedPercent !== null ? `, ${Math.round(account.usedPercent)}% used now` : ""}.</p>
     </div>
   );
-}
-
-function DesktopButton({ theme }: { theme: Theme }) {
-  const [state, setState] = useState<DesktopState | null>(null);
-  useEffect(() => { void desktop.state().then(setState, () => {}); return desktop.onChange(setState); }, []);
-  if (!state?.supported) return null;
-  const on = state.themeId === theme.id;
-  return on
-    ? <Button icon={<DesktopIcon size={18} />} onClick={() => void attempt(desktop.hide)}>Take off desktop</Button>
-    : <Button look="primary" icon={<DesktopIcon size={18} />} disabled={!theme.doc.wallpaperId} onClick={() => { flushAll(); void attempt(() => desktop.show(theme.id)); }}>Put on desktop</Button>;
 }
 
 function Use({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {

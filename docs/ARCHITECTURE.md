@@ -6,12 +6,14 @@ src/                    React UI
   store.ts              app state, autosave, uploads
   design/skin.ts        picture measurements -> colors, lettering, corners
   stage/                live wallpaper (WebGL) and sprite playback; no studio knowledge
+  widgets/              widget kinds, their live data and how they look; used by studio and desktop
   features/             one file per screen
 src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
   api.rs                every operation, as one typed request enum
   ai/                   Provider trait, the ChatGPT provider (codex.rs), the pipeline (theme.rs)
   desktop/              wallpaper and companion windows; macos.rs holds the system calls
   store.rs              SQLite
+  live.rs               weather, music, system load and to-dos for widgets
   media.rs              uploads and previews
   analysis.rs, color.rs palette and light, in OKLab
   sprite/               cutout or poses -> pixelate -> motion -> export, ase
@@ -39,8 +41,12 @@ src-tauri/examples/bridge.rs   development only
 
 **The desktop windows reuse studio components.** `features/Desktop.tsx` mounts the same `Stage` as the preview. The native side sends it the cursor, since a window behind the icons gets no mouse events. The companion's window ignores the mouse and asks for it only while the cursor is over a solid pixel.
 
+**Widget positions are fractions of the free space.** 0 is flush with the left or top, 1 with the right or bottom, so a layout fits any screen and nothing can land outside it.
+
+**To-dos belong to the person, not the theme.** They are stored once and changed one at a time in `live.rs`, so ticking a task on the desktop can't overwrite edits made in the studio.
+
 ## Where the next stages attach
 
 - **Another AI service:** implement `Provider` and `Session` in `ai/`, and choose it in `Studio::open`. Keep any key in the OS keychain, never in the UI.
 - **Windows:** replace `desktop/unsupported.rs` with a version that parents the wallpaper window to WorkerW and reads the cursor.
-- **Widgets:** one more window kind in `desktop/mod.rs`, showing components from a Widget Studio feature.
+- **A new widget:** add its options to `WidgetOptions` in `api.ts`, a default in `widgets/model.ts`, a component in `widgets/content.tsx`, and its settings in `WidgetStudio.tsx`. TypeScript reports whichever is missing.

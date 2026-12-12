@@ -38,7 +38,37 @@ export interface ThemeDoc {
   generated?: string[];
   /** Eyes marked on pictures that aren't the current wallpaper. */
   eyesFor?: Record<string, Eye[]>;
+  widgets?: Widget[];
 }
+
+export interface Place { name: string; region: string; latitude: number; longitude: number }
+/** What each kind of widget remembers. */
+export interface WidgetOptions {
+  clock: { layout: "line" | "stacked"; hour24: boolean; seconds: boolean; date: boolean };
+  calendar: { monday: boolean };
+  weather: { place: Place | null; fahrenheit: boolean; days: boolean };
+  music: Record<string, never>;
+  system: { disk: boolean };
+  todo: { title: string; hideDone: boolean };
+  countdown: { title: string; date: string };
+  dialogue: { lines: string[]; minutes: number };
+  note: { text: string };
+}
+export type WidgetKind = keyof WidgetOptions;
+export interface WidgetStyle {
+  /** Null follows the theme. */
+  fill: string | null; text: string | null; accent: string | null; voice: Voice | null; corners: number | null;
+  opacity: number; border: number; shadow: number; align: "left" | "center" | "right"; motion: "none" | "float" | "breathe";
+}
+export type Widget = { [K in WidgetKind]: {
+  id: string; kind: K; options: WidgetOptions[K]; style: WidgetStyle; scale: number;
+  /** 0 is flush with the left or top edge and 1 with the right or bottom, so nothing can end up off screen. */
+  x: number; y: number;
+} }[WidgetKind];
+export interface Forecast { temperature: number; code: number; day: boolean; days: { day: string; code: number; high: number; low: number }[] }
+export interface Playing { state: "playing" | "paused" | "nothing" | "denied" | "unsupported"; app?: string; title?: string; artist?: string }
+export interface Todo { id: string; text: string; done: boolean }
+export type TodoChange = { do: "add"; text: string } | { do: "toggle"; id: string } | { do: "remove"; id: string } | { do: "clearDone" };
 export interface Account { access: "missing" | "signedOut" | "ready"; plan: string | null; usedPercent: number | null; resetsAt: number | null }
 export type Step = "study" | "wallpaper" | "eyes" | "character";
 export interface Generation {
@@ -95,12 +125,19 @@ export const api = {
   }) => call<Generation>("generate", { order }),
   generation: () => call<Generation | null>("generation"),
   stopGeneration: () => call<null>("stopGeneration"),
+  writeLines: (characterAssetId: string | null, brief: string) => call<string[]>("writeLines", { characterAssetId, brief }),
+  systemLoad: () => call<{ cpu: number; memory: number; disk: number | null }>("systemLoad"),
+  places: (query: string) => call<Place[]>("places", { query }),
+  weather: (p: Place, fahrenheit: boolean) => call<Forecast>("weather", { latitude: p.latitude, longitude: p.longitude, fahrenheit }),
+  playing: () => call<Playing>("playing"),
+  controlMusic: (app: string, control: "toggle" | "next" | "previous") => call<null>("controlMusic", { app, control }),
+  todos: (change: TodoChange | null = null) => call<Todo[]>("todos", { change }),
   setAsepritePath: (path: string | null) => call<AsepriteStatus>("setAsepritePath", { path }),
 };
 
 export interface DesktopState { supported: boolean; themeId: string | null }
 
-function listen<T>(event: string, run: (payload: T) => void): () => void {
+export function listen<T>(event: string, run: (payload: T) => void): () => void {
   if (!native) return () => {};
   const stop = import("@tauri-apps/api/webviewWindow").then(({ getCurrentWebviewWindow }) =>
     getCurrentWebviewWindow().listen<T>(event, (e) => run(e.payload)));

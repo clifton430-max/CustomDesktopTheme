@@ -7,6 +7,7 @@ pub mod api;
 pub mod aseprite;
 pub mod color;
 pub mod desktop;
+pub mod live;
 pub mod media;
 pub mod sprite;
 pub mod store;
@@ -17,7 +18,7 @@ use std::sync::Arc;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Manager, RunEvent, WindowEvent,
+    AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
 use tauri_plugin_autostart::MacosLauncher;
 
@@ -33,6 +34,7 @@ async fn studio(
 ) -> Result<serde_json::Value, String> {
     let studio = state.inner().clone();
     let changed = matches!(request, Request::SaveRecord { .. } | Request::DeleteRecord { .. });
+    let todos = matches!(request, Request::Todos { change: Some(_) });
     let signing_in = matches!(request, Request::AiSignIn);
     let gone = match &request {
         Request::DeleteRecord { id, .. } => Some(id.clone()),
@@ -45,6 +47,9 @@ async fn studio(
     if signing_in {
         let url = value.as_str().unwrap_or_default();
         tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| format!("Couldn't open the browser: {e}"))?;
+    }
+    if todos {
+        app.emit("todos-changed", &value).ok();
     }
     if changed && desktop::is_on(&app) {
         if gone.is_some() && gone == state.setting(desktop::SETTING) {

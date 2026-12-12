@@ -32,6 +32,8 @@ The studio talks to Codex, the part of the ChatGPT app that other programs can u
 
 **Put on desktop** in Theme Creator places the live wallpaper behind your icons on every screen and the character on the main one. Drag the character to move it, click it for a reaction, and leave the mouse still for a minute and it naps. Everything around the character stays clickable.
 
+Widgets sit just above the icons, on the main screen. Buttons and checkboxes work there; everywhere else clicks reach the icons underneath. The music widget asks once for permission to control Music or Spotify. Weather comes from [Open-Meteo](https://open-meteo.com), which is free for non-commercial use and receives only the place you pick.
+
 Closing the studio leaves the theme running; the eyes in the menu bar bring the studio back or take the theme off. The Mac's own wallpaper setting is never changed, so quitting restores it. **Open at login** is in Settings.
 
 ## Status
@@ -40,13 +42,13 @@ Closing the studio leaves the theme running; the eyes in the menu bar bring the 
 | --- | --- | --- |
 | Foundation | App shell, picture-driven design system, light/dark, SQLite storage, autosave, uploads by picker or drop | |
 | Dashboard | Live theme preview, recent themes, characters, uploads | |
-| Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | Widget and icon generation, more than one variation at a time |
+| Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | Icon generation, more than one variation at a time |
 | Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, PNG/JSON/GIF/`.aseprite` export, open in Aseprite | Frame editing, importing Aseprite edits |
 | Library | Search, rename, duplicate, delete, collections, preview | Import and export of theme archives |
-| Desktop on Mac | Live wallpaper on all screens and spaces, roaming character, restore on launch, menu bar item, open at login | Widgets, per-screen themes |
+| Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, restore on launch, menu bar item, open at login | Per-screen themes and widgets |
 | Desktop on Windows | | Everything (`src-tauri/src/desktop/` has the seam) |
 | Theme Editor | | Layers, drag and resize, undo/redo |
-| Widget Studio | | All widgets |
+| Widget Studio | Clock, calendar, weather, music, to-do, countdown, system, speech, note; drag to arrange, undo and redo, full styling, lines written by ChatGPT | Album art, picture widget |
 
 GIF wallpapers show their first frame. Video playback depends on the formats the operating system supports.
 

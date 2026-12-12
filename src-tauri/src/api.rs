@@ -2,7 +2,9 @@
 
 use crate::{
     ai::{self, codex::Codex, theme::{Job, Order}, Provider},
-    aseprite, media,
+    aseprite,
+    live::{self, Control, Live, TodoChange},
+    media,
     sprite::{self, Recipe},
     store::{Shelf, Store},
 };
@@ -41,6 +43,15 @@ pub enum Request {
     Generate { order: Order },
     Generation,
     StopGeneration,
+    /// Lines for the companion, written by the AI provider.
+    WriteLines { character_asset_id: Option<String>, brief: String },
+    SystemLoad,
+    Places { query: String },
+    Weather { latitude: f64, longitude: f64, fahrenheit: bool },
+    Playing,
+    ControlMusic { app: String, control: Control },
+    /// Reads the to-do list, after making a change if there is one.
+    Todos { change: Option<TodoChange> },
 }
 
 pub struct Studio {
@@ -48,6 +59,7 @@ pub struct Studio {
     store: Store,
     ai: Box<dyn Provider>,
     job: Mutex<Option<Job>>,
+    live: Live,
 }
 
 impl Studio {
@@ -59,6 +71,7 @@ impl Studio {
             store: Store::open(&root.join("studio.db"))?,
             ai: Box::new(Codex),
             job: Mutex::new(None),
+            live: Live::default(),
         }))
     }
 
@@ -165,6 +178,19 @@ impl Studio {
                 }
                 Value::Null
             }
+            Request::WriteLines { character_asset_id, brief } => {
+                let asset = character_asset_id.map(|id| self.store.asset(&id)).transpose()?;
+                json!(ai::theme::lines(self.ai.session(Arc::default())?.as_mut(), asset.as_ref(), &brief)?)
+            }
+            Request::SystemLoad => self.live.system(),
+            Request::Places { query } => live::places(&query)?,
+            Request::Weather { latitude, longitude, fahrenheit } => self.live.weather(latitude, longitude, fahrenheit)?,
+            Request::Playing => live::playing(),
+            Request::ControlMusic { app, control } => {
+                live::control(&app, control)?;
+                Value::Null
+            }
+            Request::Todos { change } => json!(self.live.todo(&self.store, change)?),
         })
     }
 

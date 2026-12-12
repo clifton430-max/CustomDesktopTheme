@@ -169,6 +169,19 @@ pub fn run(session: &mut dyn Session, store: &Store, library: &Path, order: &Ord
     Ok(())
 }
 
+/// Short things the companion can say, in its own voice.
+pub fn lines(session: &mut dyn Session, character: Option<&media::Asset>, brief: &str) -> Result<Vec<String>> {
+    let pictures: Vec<PathBuf> = character.map(viewable).into_iter().collect();
+    let found = session.ask(
+        &format!("Write 10 short things a small desktop companion says to the person at the computer. The companion is the character in the attached \
+         picture, if there is one. Theme brief:\n<brief>\n{brief}\n</brief>\nGive them a distinct personality that suits their look. At most 60 characters each, \
+         everyday language, no emoji, no quotation marks. Never claim to know the time, weather or what the person is doing."),
+        &pictures,
+        object(json!({ "lines": { "type": "array", "items": { "type": "string" } } })))?;
+    let lines: Vec<String> = serde_json::from_value(found["lines"].clone())?;
+    Ok(lines.into_iter().map(|l| l.trim().chars().take(120).collect::<String>()).filter(|l| !l.is_empty()).take(12).collect())
+}
+
 /// GIF and video references are sent as their still frame.
 fn viewable(asset: &media::Asset) -> PathBuf {
     let file = Path::new(&asset.file);

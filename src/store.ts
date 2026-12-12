@@ -5,7 +5,7 @@ import {
 } from "./lib/api";
 import type { Mode } from "./design/skin";
 
-export type View = "home" | "creator" | "character" | "library" | "settings";
+export type View = "home" | "creator" | "character" | "widgets" | "library" | "settings";
 export interface Toast { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }
 
 interface State {
