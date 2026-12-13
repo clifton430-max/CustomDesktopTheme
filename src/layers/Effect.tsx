@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { LayerOptions } from "../lib/api";
+import { loop, onPhase, phaseOf } from "../power/power";
 
 type Kind = LayerOptions["effect"]["effect"];
 interface Bit { x: number; y: number; size: number; pace: number; phase: number; spin: number }
@@ -32,7 +33,7 @@ function paint(c: CanvasRenderingContext2D, kind: Kind, b: Bit, t: number, h: nu
   }
 }
 
-/** Weather and light drawn over the wallpaper, 30 times a second, and not at all while hidden. */
+/** Weather and light drawn over the wallpaper. Every flake stays where it is while the effect rests. */
 export function Effect({ options: o, color }: { options: LayerOptions["effect"]; color: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const live = useRef({ o, color });
@@ -40,18 +41,15 @@ export function Effect({ options: o, color }: { options: LayerOptions["effect"];
   useEffect(() => {
     const el = ref.current!, c = el.getContext("2d")!;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let frame = 0, last = performance.now(), time = Math.random() * 100;
+    let time = Math.random() * 100;
     const r = Math.random;
     const bits: Bit[] = Array.from({ length: KINDS[o.effect].count }, () => ({ x: r(), y: r(), size: 0.6 + r() * 0.8, pace: r(), phase: r() * 6.3, spin: (r() < 0.5 ? -1 : 1) * (0.5 + r()) }));
-    const step = (now: number) => {
-      frame = requestAnimationFrame(step);
-      if (now - last < 30) return;
+    const step = (seconds: number): boolean => {
       const { o, color } = live.current, k = KINDS[o.effect];
-      const dt = Math.min(0.1, (now - last) / 1000) * o.speed;
-      last = now;
+      const dt = seconds * o.speed;
       time += dt;
       const w = el.clientWidth, h = el.clientHeight;
-      if (!w || !h) return;
+      if (!w || !h) return !still;
       if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
       c.clearRect(0, 0, w, h);
       c.fillStyle = color;
@@ -67,10 +65,15 @@ export function Effect({ options: o, color }: { options: LayerOptions["effect"];
         paint(c, o.effect, b, time, h);
         c.restore();
       }
-      if (still) cancelAnimationFrame(frame);
+      return !still;
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    const frames = loop(["effects"], step);
+    // Added while resting, for example to save battery: show it once, standing still.
+    if (phaseOf("effects") !== "live") step(0);
+    frames.start();
+    // The canvas is as large as the screen, so give its memory back too. The next frame sizes it again.
+    const stop = onPhase("effects", (now) => { if (now === "released") el.width = el.height = 0; });
+    return () => { frames.stop(); stop(); };
   }, [o.effect]);
   return <canvas ref={ref} className="absolute inset-0 size-full" />;
 }

@@ -5,6 +5,7 @@ import { api, desktop, type Asset, type Character, type Motion, type Theme, type
 import { clipTime, SpritePlayer, useSprite } from "../stage/SpritePlayer";
 import { Backdrop } from "../layers/Backdrop";
 import { normalizeCharacter, normalizeTheme } from "../lib/normalize";
+import { later, loop, onPhase, usePhase } from "../power/power";
 import { babble, react, Soundscape } from "../sound/player";
 import { Bubble, Field, Placed, placedWidgets, speechOf, useThemeSkin, WidgetView } from "../widgets/WidgetView";
 
@@ -72,26 +73,40 @@ export function DesktopWidgets() {
 /** The theme's background sound. It lives in this window because there is only ever one of it. */
 function Background({ scene }: { scene: Scene }) {
   const skin = useThemeSkin(scene.theme, scene.palette);
-  const player = useRef<Soundscape>(null);
+  const player = useRef<Soundscape>(null), quiet = usePhase("sound") !== "live" || scene.quiet;
   useEffect(() => {
     player.current ??= new Soundscape();
-    player.current.update(scene.quiet ? null : scene.theme.doc.sound ?? null, scene.assets, skin.dark);
-  }, [scene, skin.dark]);
+    player.current.update(quiet ? null : scene.theme.doc.sound ?? null, scene.assets, skin.dark);
+  }, [scene, quiet, skin.dark]);
   useEffect(() => () => { player.current?.close(); player.current = null; }, []);
   return null;
 }
 
 function Widgets({ theme, palette }: { theme: Theme; palette: Asset | null }) {
-  const skin = useThemeSkin(theme, palette);
+  const skin = useThemeSkin(theme, palette), box = useRef<HTMLDivElement>(null);
+  // Widgets can rest as soon as the spots they stand on are covered.
+  useEffect(() => {
+    const all = [...box.current!.querySelectorAll("[data-spot]")];
+    const report = () => void desktop.areas(all.flatMap(areaOf)).catch(console.error);
+    const sizes = new ResizeObserver(report);
+    all.forEach((el) => sizes.observe(el));
+    report();
+    return () => sizes.disconnect();
+  }, [theme]);
   return (
-    <Field skin={skin} top={top} floor={floor}>
-      {placedWidgets(theme).map((w) => <Placed key={w.id} widget={w}><WidgetView widget={w} skin={skin} /></Placed>)}
-    </Field>
+    <div ref={box}><Field skin={skin} top={top} floor={floor}>
+      {placedWidgets(theme).map((w) => <Placed key={w.id} widget={w} data-spot=""><WidgetView widget={w} skin={skin} /></Placed>)}
+    </Field></div>
   );
 }
 
 const edges = new URLSearchParams(location.hash.slice(1));
 const floor = Number(edges.get("floor")) || 0, top = Number(edges.get("top")) || 0;
+/** Where an element is in this window, if it shows at all. */
+const areaOf = (el: Element | null): [number, number, number, number][] => {
+  const r = el?.getBoundingClientRect();
+  return r?.width && r.height ? [[r.left, r.top, r.width, r.height]] : [];
+};
 const PLACE = "companionPlace";
 const SLEEP_AFTER = 60_000;
 
@@ -115,6 +130,13 @@ function Roamer({ character, options, speech, speechScale, sound, assets }: { ch
     return -1;
   }, [clips]);
 
+  // Behind other windows, it can rest as soon as just this spot is covered.
+  const told = useRef(0);
+  const report = useCallback(() => {
+    told.current = performance.now();
+    if (box.current) void desktop.areas([box.current, bubble.current].flatMap(areaOf)).catch(console.error);
+  }, []);
+
   const place = useCallback(() => {
     const p = at.current;
     if (!p || !box.current) return;
@@ -128,7 +150,8 @@ function Roamer({ character, options, speech, speechScale, sound, assets }: { ch
       bubble.current.style.marginLeft = `${slide}px`;
       bubble.current.style.setProperty("--tail", `calc(50% - ${slide / speechScale}px)`);
     }
-  }, [width, height, speechScale]);
+    if (performance.now() - told.current > 700) report();
+  }, [width, height, speechScale, report]);
 
   useEffect(() => {
     if (!width) return;
@@ -158,10 +181,11 @@ function Roamer({ character, options, speech, speechScale, sound, assets }: { ch
   useEffect(() => {
     if (!width) return;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let mode: "rest" | "walk" | "sleep" | "react" = "rest";
-    let until = performance.now() + 5000, target = 0, last = performance.now(), frame = 0;
+    let mode: "rest" | "walk" | "sleep" | "react" = "rest", target = 0, cancel = () => {};
     let active = performance.now(), inside = false, pointer = { x: 0, y: 0 };
-    const enter = (next: typeof mode, index: number, ms: number) => { mode = next; until = performance.now() + ms; setClip(index < 0 ? rest : index); };
+    /** Decides what's next after a while. The wait stands still while the character rests out of sight. */
+    const plan = (ms: number) => { cancel(); cancel = ms === Infinity ? () => {} : later("character", decide, ms); };
+    const enter = (next: typeof mode, index: number, ms: number) => { mode = next; setClip(index < 0 ? rest : index); plan(ms); report(); };
     setClip(rest);
 
     const over = () => {
@@ -178,42 +202,44 @@ function Roamer({ character, options, speech, speechScale, sound, assets }: { ch
       if (now !== inside) { inside = now; void desktop.grab(now); }
     };
     const stopCursor = desktop.onCursor((x, y) => {
+      const moved = x !== pointer.x || y !== pointer.y;
       pointer = { x, y };
-      active = performance.now();
-      if (mode === "sleep") enter("rest", rest, 4000);
+      if (moved) active = performance.now();
+      if (moved && mode === "sleep") enter("rest", rest, 4000);
       check();
     });
+    // Time spent out of sight doesn't make it sleepy.
+    let away = 0;
+    const stopPhase = onPhase("character", (now, before) => {
+      if (now === "live") active += performance.now() - away; else if (before === "live") away = performance.now();
+    });
 
-    const step = (now: number) => {
-      // Thirty steps a second is plenty for pixel art and halves the cost of compositing a whole screen.
-      if (mode === "walk" && now - last < 30) { frame = requestAnimationFrame(step); return; }
-      const dt = Math.min(now - last, 50);
-      last = now;
-      if (held.current) { until = now + 4000; frame = requestAnimationFrame(step); return; }
-      if (mode === "walk" && at.current) {
-        const speed = (clips[find("walk", "run")]?.motion === "run" ? 0.09 : 0.045) * Math.max(1, scale / 2);
-        const gap = target - at.current.x;
-        at.current.x += Math.sign(gap) * Math.min(Math.abs(gap), speed * dt);
-        place();
-        check();
-        if (Math.abs(gap) < 1) { enter("rest", rest, 6000 + Math.random() * 12_000); save(); }
-      } else if (now > until) {
-        if (mode === "react") enter("rest", rest, 4000 + Math.random() * 6000);
-        else if (now - active > SLEEP_AFTER && find("sleep") >= 0) enter("sleep", find("sleep"), Infinity);
-        else if (roam && !calm && mode === "rest" && find("walk", "run") >= 0 && at.current) {
-          const reach = 120 + Math.random() * 260;
-          const toLeft = at.current.x < width ? false : at.current.x > innerWidth - width ? true : Math.random() < 0.5;
-          target = Math.min(innerWidth - width / 2, Math.max(width / 2, at.current.x + (toLeft ? -reach : reach)));
-          setLeft(target < at.current.x);
-          enter("walk", find("walk", "run"), Infinity);
-        } else until = now + 3000;
-      }
-      // Resting needs no animation frames from here; the sprite player keeps its own slow timer.
-      if (mode === "walk") frame = requestAnimationFrame(step);
-      else timer = window.setTimeout(() => { last = performance.now(); frame = requestAnimationFrame(step); }, 250);
+    const decide = () => {
+      if (held.current) return; // letting go decides
+      if (mode === "react") enter("rest", rest, 4000 + Math.random() * 6000);
+      else if (performance.now() - active > SLEEP_AFTER && find("sleep") >= 0) enter("sleep", find("sleep"), Infinity);
+      else if (roam && !calm && mode === "rest" && find("walk", "run") >= 0 && at.current) {
+        const reach = 120 + Math.random() * 260;
+        const toLeft = at.current.x < width ? false : at.current.x > innerWidth - width ? true : Math.random() < 0.5;
+        target = Math.min(innerWidth - width / 2, Math.max(width / 2, at.current.x + (toLeft ? -reach : reach)));
+        setLeft(target < at.current.x);
+        enter("walk", find("walk", "run"), Infinity);
+        steps.start();
+      } else plan(3000);
     };
-    let timer = 0;
-    frame = requestAnimationFrame(step);
+    const steps = loop(["character"], (seconds) => {
+      if (mode !== "walk" || held.current || !at.current) return false;
+      const speed = (clips[find("walk", "run")]?.motion === "run" ? 90 : 45) * Math.max(1, scale / 2);
+      const gap = target - at.current.x;
+      at.current.x += Math.sign(gap) * Math.min(Math.abs(gap), speed * seconds);
+      place();
+      check();
+      if (Math.abs(gap) >= 1) return true;
+      enter("rest", rest, 6000 + Math.random() * 12_000);
+      save();
+      return false;
+    });
+    plan(5000);
 
     const el = box.current!;
     const down = (e: PointerEvent) => {
@@ -249,8 +275,9 @@ function Roamer({ character, options, speech, speechScale, sound, assets }: { ch
     el.addEventListener("pointercancel", up);
     return () => {
       stopCursor();
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
+      stopPhase();
+      steps.stop();
+      cancel();
       void desktop.grab(false);
       held.current = null;
       el.removeEventListener("pointerdown", down);
@@ -258,7 +285,7 @@ function Roamer({ character, options, speech, speechScale, sound, assets }: { ch
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
     };
-  }, [width, clips, rest, roam, scale, find, place, options.side]);
+  }, [width, clips, rest, roam, scale, find, place, report, options.side]);
 
   return (
     <div ref={box} className="absolute top-0 left-0 cursor-grab touch-none active:cursor-grabbing">

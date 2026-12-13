@@ -85,6 +85,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--ground) 70%, transparent
 @keyframes breathe { 50% { transform: scale(1.025); } }
 @keyframes sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+/* Set by power/power.ts for whatever can't be seen right now. */
+[data-rest~="effects"] [data-part="effects"], [data-rest~="widgets"] [data-part="widgets"], [data-rest~="character"] [data-part="character"] { animation-play-state: paused !important; }
 .sweep { animation: sweep 1.1s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {

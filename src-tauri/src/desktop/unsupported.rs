@@ -1,4 +1,4 @@
-use super::Layer;
+use super::{power::Area, Layer, News};
 use tauri::WebviewWindow;
 
 pub const SUPPORTED: bool = false;
@@ -12,6 +12,30 @@ pub fn cursor() -> (f64, f64) {
 pub fn asleep() -> bool {
     false
 }
+
+pub fn locked() -> bool {
+    false
+}
+
+pub fn low_power() -> bool {
+    false
+}
+
+pub fn on_battery() -> bool {
+    false
+}
+
+pub fn windows() -> Vec<Area> {
+    vec![]
+}
+
+pub fn seen(_: &WebviewWindow) -> bool {
+    true
+}
+
+pub fn listen(_: fn(News)) {}
+
+pub fn mouse(_: bool, _: bool, _: fn(News)) {}
 
 pub fn raise(_: &WebviewWindow, _: bool) {}
 

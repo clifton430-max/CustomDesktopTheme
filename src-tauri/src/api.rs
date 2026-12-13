@@ -93,6 +93,13 @@ pub enum Request {
     Todos { change: Option<TodoChange> },
 }
 
+impl Request {
+    /// Everything except what widgets and progress bars ask again and again.
+    pub fn is_work(&self) -> bool {
+        !matches!(self, Self::SystemLoad | Self::Weather { .. } | Self::Playing | Self::Generation | Self::SavedAt { .. } | Self::Todos { .. })
+    }
+}
+
 pub struct Studio {
     root: PathBuf,
     store: Store,
@@ -135,6 +142,7 @@ impl Studio {
                 "settings": {
                     "mode": self.store.setting("mode")?,
                     "activeTheme": self.store.setting("activeTheme")?,
+                    "power": self.store.setting("power")?,
                 },
             }),
             Request::ImportAsset { path } => {
@@ -312,7 +320,7 @@ impl Studio {
                 json!(saved_at(&path)?)
             }
             Request::SetSetting { key, value } => {
-                if !["mode", "activeTheme", "learning", "baseline", "secondEyes"].contains(&key.as_str()) {
+                if !["mode", "activeTheme", "learning", "baseline", "secondEyes", "power"].contains(&key.as_str()) {
                     bail!("Unknown setting {key}");
                 }
                 self.store.set_setting(&key, value.as_deref())?;
@@ -366,6 +374,7 @@ impl Studio {
         *slot = Some(job.clone());
         let (studio, running) = (self.clone(), job.clone());
         std::thread::spawn(move || {
+            let _awake = crate::awake::Awake::new(true);
             let library = studio.root.join("assets");
             let started = std::time::Instant::now();
             let result = if order.compare.is_some() {

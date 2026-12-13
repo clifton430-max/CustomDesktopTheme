@@ -41,14 +41,14 @@ function look(w: Widget, skin: Skin): CSSProperties {
 export function WidgetView({ widget: w, skin, always }: { widget: Widget; skin: Skin; always?: boolean }) {
   if (w.kind === "dialogue") return <Bubble widget={w} skin={skin} always={always} />;
   const Content = CONTENT[w.kind] as (p: { options: Widget["options"] }) => ReactNode;
-  return <div style={look(w, skin)} className="w-max text-[15px] leading-[1.4]"><Content options={w.options} /></div>;
+  return <div data-part="widgets" style={look(w, skin)} className="w-max text-[15px] leading-[1.4]"><Content options={w.options} /></div>;
 }
 
 /** Speech: the same surface with a tail, which `--tail` moves along the bottom edge. It disappears completely between lines. */
 export function Bubble({ widget: w, skin, always, onSay }: { widget: Widget & { kind: "dialogue" }; skin: Skin; always?: boolean; onSay?: (line: string) => void }) {
   const style = look(w, skin);
   return (
-    <div className="w-max not-has-[p]:hidden" style={{ animation: style.animation, transformOrigin: "bottom center" }}>
+    <div data-part="character" className="w-max not-has-[p]:hidden" style={{ animation: style.animation, transformOrigin: "bottom center" }}>
       <div className="relative" style={{ ...style, animation: undefined, padding: "12px 18px" }}>
         <Dialogue options={w.options} always={always} onSay={onSay} />
         <span className="absolute top-full -ml-2.5 h-3 w-5 [clip-path:polygon(0_0,100%_0,50%_100%)]" style={{ left: "clamp(18px, var(--tail, 50%), 100% - 18px)", marginTop: w.style.border, background: w.style.border ? "var(--w-accent)" : style.background }} />

@@ -6,6 +6,7 @@ pub mod analysis;
 pub mod api;
 pub mod archive;
 pub mod aseprite;
+pub mod awake;
 pub mod color;
 pub mod desktop;
 pub mod icons;
@@ -42,18 +43,27 @@ async fn studio(
     // Skills, memories and records don't change what the desktop shows.
     let changed = matches!(request, Request::SaveRecord { shelf: Shelf::Themes | Shelf::Characters, .. } | Request::DeleteRecord { shelf: Shelf::Themes | Shelf::Characters, .. });
     let todos = matches!(request, Request::Todos { change: Some(_) });
+    let power = matches!(&request, Request::SetSetting { key, .. } if key == desktop::POWER);
+    // Keeps macOS from slowing this down or pausing it while the studio is in the background.
+    let awake = request.is_work().then(|| awake::Awake::new(false));
     let signing_in = matches!(request, Request::AiSignIn);
     let gone = match &request {
         Request::DeleteRecord { id, .. } => Some(id.clone()),
         _ => None,
     };
-    let value = tauri::async_runtime::spawn_blocking(move || studio.handle(request))
+    let value = tauri::async_runtime::spawn_blocking(move || {
+        let _awake = awake;
+        studio.handle(request)
+    })
         .await
         .map_err(|e| format!("The operation stopped unexpectedly: {e}"))?
         .map_err(|e| format!("{e:#}"))?;
     if signing_in {
         let url = value.as_str().unwrap_or_default();
         tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| format!("Couldn't open the browser: {e}"))?;
+    }
+    if power {
+        desktop::power_changed();
     }
     if todos {
         app.emit("todos-changed", &value).ok();
@@ -85,8 +95,13 @@ fn mute(app: &AppHandle, muted: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The window is made when it's first needed, so a theme that starts at login doesn't carry the whole studio along.
 fn open_studio(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
+    let made = app.get_webview_window("main").or_else(|| {
+        let config = app.config().app.windows.first()?.clone();
+        tauri::WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()).map_err(|e| eprintln!("Couldn't open the studio: {e}")).ok()
+    });
+    if let Some(w) = made {
         w.show().ok();
         w.unminimize().ok();
         w.set_focus().ok();
@@ -133,6 +148,7 @@ pub fn run() {
             let restore = studio.setting(desktop::SETTING);
             app.manage(studio);
             app.manage(Desktop::default());
+            desktop::listen(app.handle());
             tray(app.handle())?;
             if let Some(theme) = &restore {
                 if let Err(e) = desktop::show(app.handle(), theme) {
@@ -165,14 +181,16 @@ pub fn run() {
             desktop::desktop_hide,
             desktop::desktop_grab,
             desktop::desktop_front,
+            desktop::desktop_areas,
             desktop::picture_of
         ])
         .build(tauri::generate_context!())
         .expect("error while starting the studio")
-        .run(|_app, _event| {
+        .run(|_app, event| match event {
+            // Rebuilding the desktop leaves the app without a window for a moment. Only an explicit quit ends it.
+            RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             #[cfg(target_os = "macos")]
-            if let RunEvent::Reopen { .. } = _event {
-                open_studio(_app);
-            }
+            RunEvent::Reopen { .. } => open_studio(_app),
+            _ => {}
         });
 }

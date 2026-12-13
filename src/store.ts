@@ -4,6 +4,7 @@ import {
   type Asset, type Character, type CharacterDoc, type Entry, type Motion, type Recipe, type Shelf, type Theme, type ThemeDoc, type ThemeSound,
 } from "./lib/api";
 import type { Mode } from "./design/skin";
+import { readPower, usePower, type PowerSettings } from "./power/power";
 import { pictureLayer } from "./layers/model";
 import { normalizeCharacter, normalizeTheme, QUIET } from "./lib/normalize";
 
@@ -63,6 +64,7 @@ export async function load() {
     data.themes = data.themes.map((t) => ({ ...t, doc: normalizeTheme(t.doc) }));
     data.characters = data.characters.map((c) => ({ ...c, doc: normalizeCharacter(c.doc) }));
     const activeId = data.themes.some((t) => t.id === settings.activeTheme) ? settings.activeTheme : data.themes[0]?.id ?? null;
+    usePower.setState({ settings: readPower(settings.power) });
     set({ ...data, ...apart(data.assets), activeId, characterId: data.characters[0]?.id ?? null, mode: (settings.mode as Mode) ?? "picture", ready: true });
   } catch (e) {
     set({ failed: e instanceof Error ? e.message : String(e) });
@@ -71,6 +73,14 @@ export async function load() {
 
 export const go = (view: View) => set({ view });
 export function setMode(mode: Mode) { set({ mode }); void attempt(() => api.setting("mode", mode)); }
+let powerTimer = 0;
+/** Performance settings. The desktop follows them at once. */
+export function setPower(change: Partial<PowerSettings>) {
+  const settings = { ...usePower.getState().settings, ...change };
+  usePower.setState({ settings });
+  clearTimeout(powerTimer);
+  powerTimer = window.setTimeout(() => void attempt(() => api.setting("power", JSON.stringify(settings))), 200);
+}
 export function activate(id: string | null) { set({ activeId: id }); void attempt(() => api.setting("activeTheme", id)); }
 
 // ---------- records, autosaved ----------

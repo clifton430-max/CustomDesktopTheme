@@ -1,5 +1,6 @@
-/** Keeps widget data fresh. Nothing is requested unless a widget that needs it is on screen. */
+/** Keeps widget data fresh. Nothing is requested unless a widget that needs it can be seen. */
 import { useCallback, useEffect, useState } from "react";
+import { onPhase, phaseOf } from "../power/power";
 import { api, listen, type Todo, type TodoChange } from "../lib/api";
 
 /** The time, updated exactly when the shown second or minute changes. */
@@ -8,28 +9,41 @@ export function useNow(every: "second" | "minute"): Date {
   useEffect(() => {
     const size = every === "second" ? 1000 : 60_000;
     let timer = 0;
-    const tick = () => { set(new Date()); timer = window.setTimeout(tick, size - (Date.now() % size) + 5); };
+    const tick = () => {
+      clearTimeout(timer);
+      if (phaseOf("widgets") !== "live") return;
+      set(new Date());
+      timer = window.setTimeout(tick, size - (Date.now() % size) + 5);
+    };
     tick();
-    return () => clearTimeout(timer);
+    const stop = onPhase("widgets", tick);
+    return () => { stop(); clearTimeout(timer); };
   }, [every]);
   return now;
 }
 
-/** Repeats a request, pausing while hidden and never overlapping itself. */
+/** Repeats a request, pausing while nobody can see the answer and never overlapping itself. */
 export function usePolled<T>(load: () => Promise<T>, ms: number): { value: T | null; error: string | null; refresh: () => void } {
   const [state, set] = useState<{ value: T | null; error: string | null }>({ value: null, error: null });
   const [round, again] = useState(0);
   useEffect(() => {
-    let stale = false, timer = 0;
+    let stale = false, timer = 0, busy = false, asked = -Infinity;
     const run = async () => {
-      if (!document.hidden) {
-        try { const value = await load(); if (!stale) set({ value, error: null }); }
-        catch (e) { if (!stale) set((s) => ({ ...s, error: (e as Error).message })); }
-      }
-      if (!stale) timer = window.setTimeout(run, ms);
+      clearTimeout(timer);
+      if (stale || busy || phaseOf("widgets") !== "live") return;
+      const wait = asked + ms - Date.now();
+      if (wait > 0) { timer = window.setTimeout(run, wait); return; }
+      busy = true;
+      try { const value = await load(); if (!stale) set({ value, error: null }); }
+      catch (e) { if (!stale) set((s) => ({ ...s, error: (e as Error).message })); }
+      busy = false;
+      asked = Date.now();
+      void run();
     };
     void run();
-    return () => { stale = true; clearTimeout(timer); };
+    // Coming back asks at once if the last answer is too old, and otherwise when it would have been.
+    const stop = onPhase("widgets", () => void run());
+    return () => { stale = true; stop(); clearTimeout(timer); };
   }, [load, ms, round]);
   return { ...state, refresh: useCallback(() => again((n) => n + 1), []) };
 }

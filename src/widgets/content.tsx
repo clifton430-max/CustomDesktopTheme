@@ -1,3 +1,4 @@
+import { later } from "../power/power";
 import {
   Check, Cloud, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, MoonStars, Pause, Play, SkipBack, SkipForward, Sun, type Icon,
 } from "@phosphor-icons/react";
@@ -174,10 +175,9 @@ export function Dialogue({ options: o, always, onSay }: Props<"dialogue"> & { al
   const lines = o.lines.filter((l) => l.trim());
   useEffect(() => {
     if (always) return;
-    const timer = setTimeout(
+    return later("character",
       () => say((s) => (s.on ? { ...s, on: false } : { n: s.n + 1 + Math.floor(Math.random() * Math.max(1, lines.length - 1)), on: true })),
       said.on ? 9000 : o.minutes * 60_000);
-    return () => clearTimeout(timer);
   }, [said, always, o.minutes, lines.length]);
   const line = lines[said.n % lines.length], tell = useRef(onSay);
   tell.current = onSay;

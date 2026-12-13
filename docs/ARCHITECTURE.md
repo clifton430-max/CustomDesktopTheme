@@ -10,13 +10,16 @@ src/                    React UI
   layers/               the backdrop: wallpaper adjustments, layers, effects and their camera motion
   eyes/                 Claude's suggestions (fix.ts is pure) and restore points
   skills/               what skills are, how they are chosen, and what is saved (see SKILLS.md)
+  power/                when things may move; every animation runs through it
   widgets/              widget kinds, their live data and how they look; used by studio and desktop
   features/             one file per screen
 src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
   api.rs                every operation, as one typed request enum
   ai/                   Provider trait, the ChatGPT provider (codex.rs), the pipeline (theme.rs),
                         Claude (claude.rs) and what it is asked (review.rs)
-  desktop/              wallpaper and companion windows; macos.rs holds the system calls
+  desktop/              wallpaper and companion windows; macos.rs holds the system calls, power.rs
+                        the rules for resting
+  awake.rs              keeps macOS from slowing down work the person started
   store.rs              SQLite
   skillfile.rs          skills as files
   archive.rs            saving and opening theme files
@@ -88,6 +91,16 @@ src-tauri/examples/bridge.rs   development only
 **No helper programs for anything that repeats.** macOS shows a helper such as `osascript` in the Dock under this app's name while it runs, so the music widget made an icon come and go every four seconds. `live.rs` runs AppleScript inside the app, on one thread of its own.
 
 **Folder icons and AppleScript take turns** (`turns.rs`). Both rely on an old part of macOS with one shared state, and overlapping damages icons.
+
+**The desktop rests, and only the desktop.** `desktop/mod.rs` sleeps until macOS reports something: a window's visibility, another app coming or going, a click, a lock, sleep, a screen or the battery. It then compares window positions with the desktop and sends each window a phase: live, paused or released. `desktop/power.rs` holds the rules without any system calls, so they are tested directly. Reading window positions needs no permission, as long as nobody asks for titles.
+
+**macOS's own visibility report isn't enough.** It says nothing when a window covers everything except the menu bar, which is the usual case, and it flickers while windows move. So coverage is also calculated, and nothing rests for less than 0.6 seconds. Only layer 0 counts, because other apps stretch invisible overlays across the screen on higher ones. A check every few seconds catches the rare change that isn't reported.
+
+**Animations go through `loop` and `later`** (`power/power.ts`), never straight to `requestAnimationFrame` or `setTimeout`. They stop, keep to the frame rate, and carry on without a jump. CSS animations need a `data-part`. Anything that skips this keeps running behind windows.
+
+**A released wallpaper is a photograph of its last frame.** The canvas leaves, the photograph stays until the new canvas has drawn. The canvas has no size once it has left the page, so `Stage.tsx` remembers it; without that the photograph is black.
+
+**The studio window is made when it's first needed.** A theme that starts at login then costs about 130 MB less. The app can therefore be without any window, so only an explicit quit ends it.
 
 ## Where the next stages attach
 

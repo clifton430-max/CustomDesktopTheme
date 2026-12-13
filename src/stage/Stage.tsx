@@ -1,10 +1,12 @@
 /**
  * The live wallpaper. A camera looks at the picture and turns toward the cursor, marked eyes
- * follow it, and anything around those eyes sits slightly nearer. Knows nothing about the
- * studio, so the desktop wallpaper window can mount this same component later.
+ * follow it, and anything around those eyes sits slightly nearer. It stops while covered, and
+ * after a long rest it swaps itself for a photograph of its last frame.
  */
 import { useEffect, useRef, useState } from "react";
 import type { Eye } from "../lib/api";
+import { loop, onPhase, phaseOf, usePhase } from "../power/power";
+import { Film } from "./Film";
 
 const MAX_EYES = 8;
 const FOCAL = 1.6;
@@ -82,6 +84,10 @@ export const CAMERA_SLIDE = (FOCAL * Math.tan(TURN)) / 2;
 
 export interface Scene { camera: number; reach: number; eyes: Eye[] }
 
+/** Where each wallpaper was when it was released, so it can carry on from there. */
+interface Spot { x: number; y: number }
+const kept = new Map<string, { cam: Spot; aim: Spot; pointer: Spot | null; gaze: Float32Array; time: number }>();
+
 /** `frozen` holds the camera and eyes straight ahead, for editing. */
 export function Stage({ src, video, scene, frozen = false, className = "" }: { src: string; video: boolean; scene: Scene; frozen?: boolean; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -89,11 +95,18 @@ export function Stage({ src, video, scene, frozen = false, className = "" }: { s
   const wake = useRef(() => {});
   const [flat, setFlat] = useState(false); // fall back to a plain picture without WebGL
   const hold = useRef(frozen);
+  const wallpaper = usePhase("wallpaper"), film = usePhase("video");
+  const released = wallpaper === "released" && (!video || film === "released");
+  const [shot, setShot] = useState<string | null>(null), photo = useRef<string | null>(null); // stands in for the canvas while released, and until it has drawn again
+  useEffect(() => () => { if (photo.current) URL.revokeObjectURL(photo.current); }, []);
+  const leaving = useRef(false), rested = useRef<string | null>(null);
+  leaving.current = released;
   live.current = scene;
   hold.current = frozen;
   useEffect(() => wake.current(), [scene, frozen]);
 
   useEffect(() => {
+    if (released) return;
     const el = canvas.current;
     const gl = el?.getContext("webgl2", { antialias: false, alpha: true });
     if (!el || !gl) { setFlat(true); return; }
@@ -114,13 +127,15 @@ export function Stage({ src, video, scene, frozen = false, className = "" }: { s
       [gl.TEXTURE_MIN_FILTER, video ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
 
     let size: [number, number] | null = null;
-    let frame = 0, last = 0, gone = false;
-    const aim = { x: 0, y: 0 }, cam = { x: 0, y: 0 };
-    let pointer: { x: number; y: number } | null = null;
-    const gaze = new Float32Array(MAX_EYES * 2);
+    let gone = false;
+    const before = kept.get(src);
+    kept.delete(src);
+    const aim = before?.aim ?? { x: 0, y: 0 }, cam = before?.cam ?? { x: 0, y: 0 };
+    let pointer: Spot | null = before?.pointer ?? null;
+    const gaze = before?.gaze ?? new Float32Array(MAX_EYES * 2);
 
     const media = video
-      ? Object.assign(document.createElement("video"), { muted: true, loop: true, playsInline: true, autoplay: true })
+      ? Object.assign(document.createElement("video"), { muted: true, loop: true, playsInline: true, preload: "auto" })
       : new Image();
     media.crossOrigin = "anonymous";
     const upload = () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, media);
@@ -128,19 +143,28 @@ export function Stage({ src, video, scene, frozen = false, className = "" }: { s
       if (gone) return;
       size = media instanceof HTMLVideoElement ? [media.videoWidth, media.videoHeight] : [media.naturalWidth, media.naturalHeight];
       upload();
-      if (!video) gl.generateMipmap(gl.TEXTURE_2D);
-      if (media instanceof HTMLVideoElement && !still.matches) void media.play().catch(() => {});
+      // The graphics card has its own copy now.
+      if (!video) { gl.generateMipmap(gl.TEXTURE_2D); media.removeAttribute("src"); }
+      if (media instanceof HTMLVideoElement && before?.time) { media.currentTime = before.time; before.time = 0; }
+      roll();
       start();
     };
+    /** A video decodes only while somebody can see it. */
+    const roll = () => {
+      if (!(media instanceof HTMLVideoElement) || !size) return;
+      if (phaseOf("video") === "live" && !still.matches) void media.play().catch(() => {}); else media.pause();
+    };
+    const stopRolling = onPhase("video", () => { roll(); start(); });
     media.addEventListener(video ? "loadeddata" : "load", loaded);
     media.addEventListener("error", () => !gone && setFlat(true));
     media.src = src;
 
-    const draw = (time: number) => {
-      frame = 0;
-      if (!size) return;
-      const box = el.getBoundingClientRect();
-      if (!box.width || !box.height) return;
+    let seen: DOMRect | null = null;
+    const draw = (seconds: number): boolean => {
+      if (!size) return false;
+      // Once it has left the page it has no size, but its last frame still has to be photographed.
+      const box = el.isConnected ? (seen = el.getBoundingClientRect()) : seen;
+      if (!box?.width || !box.height) return false;
       // Drawing more pixels than the picture has adds cost and no detail, so stop a little above that.
       const zoomed = safeZoom(live.current.camera, box.width / box.height);
       const enough = Math.max(size[0] / box.width, size[1] / box.height) * zoomed * 1.15;
@@ -151,8 +175,7 @@ export function Stage({ src, video, scene, frozen = false, className = "" }: { s
       const amount = still.matches ? 0 : s.camera;
       const zoom = safeZoom(s.camera, w / h);
 
-      const dt = Math.min((time - last) / 1000 || 0.016, 0.05);
-      last = time;
+      const dt = Math.min(seconds, 0.05);
       const ease = 1 - Math.exp(-dt * CAMERA_EASE), quick = 1 - Math.exp(-dt * 12);
       let moving = 0;
       for (const k of ["x", "y"] as const) { const d = ((hold.current ? 0 : aim[k]) - cam[k]) * ease; cam[k] += d; moving += Math.abs(d); }
@@ -190,9 +213,15 @@ export function Stage({ src, video, scene, frozen = false, className = "" }: { s
       gl.uniform4f(u.face, mid("x"), mid("y"), eyes.length ? spread / ia : 0, spread);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       // Sleep once everything has settled, so an idle wallpaper costs nothing.
-      if (moving > 0.0004 || (video && !still.matches)) start();
+      return moving > 0.0004 || (video && !still.matches && phaseOf("video") === "live");
     };
-    const start = () => { if (!frame && !gone && !document.hidden) frame = requestAnimationFrame(draw); };
+    const frames = loop(video ? ["wallpaper", "video"] : ["wallpaper"], (seconds) => {
+      const more = draw(seconds);
+      // The canvas shows the same picture again.
+      if (photo.current) { URL.revokeObjectURL(photo.current); photo.current = null; setShot(null); }
+      return more;
+    });
+    const start = () => { if (!gone && size) frames.start(); };
     wake.current = start;
 
     const move = (e: PointerEvent) => {
@@ -205,26 +234,39 @@ export function Stage({ src, video, scene, frozen = false, className = "" }: { s
     resize.observe(el);
     addEventListener("pointermove", move);
     document.documentElement.addEventListener("pointerleave", leave);
-    document.addEventListener("visibilitychange", start);
     still.addEventListener("change", start);
     return () => {
       gone = true;
-      cancelAnimationFrame(frame);
+      frames.stop();
+      stopRolling();
       resize.disconnect();
       removeEventListener("pointermove", move);
       document.documentElement.removeEventListener("pointerleave", leave);
-      document.removeEventListener("visibilitychange", start);
       still.removeEventListener("change", start);
+      if (leaving.current && size) {
+        draw(0);
+        rested.current = src;
+        kept.set(src, { cam, aim, pointer, gaze, time: media instanceof HTMLVideoElement ? media.currentTime : 0 });
+        el.toBlob((b) => { if (b) setShot((photo.current = URL.createObjectURL(b))); }, "image/jpeg", 0.92);
+      }
       if (media instanceof HTMLVideoElement) { media.pause(); media.removeAttribute("src"); media.load(); }
       gl.deleteTexture(texture); gl.deleteBuffer(quad); gl.deleteProgram(program);
+      // Only then: the same canvas may be set up again in every other case.
+      if (leaving.current) gl.getExtension("WEBGL_lose_context")?.loseContext();
     };
-  }, [src, video]);
+  }, [src, video, released]);
 
   if (flat) {
     return video
-      ? <video src={src} muted loop autoPlay playsInline className={`size-full object-cover ${className}`} />
+      ? <Film src={src} className={`size-full object-cover ${className}`} />
       : <img src={src} alt="" className={`size-full object-cover ${className}`} />;
   }
   // Keyed by source: a new picture gets a fresh context and fades in.
-  return <canvas key={src} ref={canvas} className={`rise block size-full ${className}`} />;
+  const back = rested.current === src;
+  return (
+    <>
+      {!released && <canvas key={src} ref={canvas} className={`${back ? "" : "rise"} block size-full ${className}`} />}
+      {shot && back && <img src={shot} alt="" className={`absolute inset-0 size-full ${className}`} />}
+    </>
+  );
 }

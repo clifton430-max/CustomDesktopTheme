@@ -1,4 +1,5 @@
 /** Typed mirror of `src-tauri/src/api.rs`, plus the few places the shell and a browser differ. */
+import type { Rest } from "../power/power";
 import type { Ambience, CharacterVoice } from "../sound/synth";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 
@@ -186,7 +187,7 @@ export async function call<T>(op: string, args: object = {}): Promise<T> {
 export const api = {
   load: () => call<{
     themes: Theme[]; characters: Character[]; assets: Asset[];
-    settings: { mode: string | null; activeTheme: string | null };
+    settings: { mode: string | null; activeTheme: string | null; power: string | null };
   }>("load"),
   importAsset: (path: string) => call<Asset>("importAsset", { path }),
   importSound: (path: string) => call<Asset>("importSound", { path }),
@@ -212,7 +213,7 @@ export const api = {
   keepFrames: (name: string, pngBase64: string) => call<Asset>("keepFrames", { name, pngBase64 }),
   openAnimations: (path: string) => call<IncomingClip[]>("openAnimations", { path }),
   savedAt: (path: string) => call<number>("savedAt", { path }),
-  setting: (key: "mode" | "activeTheme" | "learning" | "baseline" | "secondEyes", value: string | null) => call<null>("setSetting", { key, value }),
+  setting: (key: "mode" | "activeTheme" | "learning" | "baseline" | "secondEyes" | "power", value: string | null) => call<null>("setSetting", { key, value }),
   aseprite: () => call<AsepriteStatus>("aseprite"),
   aiAccount: () => call<Account>("aiAccount"),
   aiSignIn: () => call<string>("aiSignIn"),
@@ -229,7 +230,7 @@ export const api = {
   setAsepritePath: (path: string | null) => call<AsepriteStatus>("setAsepritePath", { path }),
 };
 
-export interface DesktopState { supported: boolean; themeId: string | null; muted: boolean; asleep: boolean }
+export interface DesktopState { supported: boolean; themeId: string | null; muted: boolean; asleep: boolean; rest: Rest | null }
 
 export function listen<T>(event: string, run: (payload: T) => void): () => void {
   if (!native) return () => {};
@@ -240,13 +241,16 @@ export function listen<T>(event: string, run: (payload: T) => void): () => void 
 
 /** The real desktop. A browser has none, so there it reports itself unsupported. */
 export const desktop = {
-  state: () => (native ? invoke<DesktopState>("desktop_state") : Promise.resolve<DesktopState>({ supported: false, themeId: null, muted: false, asleep: false })),
+  state: () => (native ? invoke<DesktopState>("desktop_state") : Promise.resolve<DesktopState>({ supported: false, themeId: null, muted: false, asleep: false, rest: null })),
   show: (themeId: string) => invoke<null>("desktop_show", { themeId }).catch((e) => { throw new Error(String(e)); }),
   hide: () => invoke<null>("desktop_hide"),
   mute: (muted: boolean) => invoke<null>("set_muted", { muted }),
   front: (front: boolean) => invoke<null>("desktop_front", { front }),
   grab: (on: boolean) => invoke<null>("desktop_grab", { on }),
   onChange: (run: (s: DesktopState) => void) => listen("desktop-changed", run),
+  onRest: (run: (r: Rest) => void) => listen("power", run),
+  /** Where this window's contents are, so it can rest when just those spots are covered. */
+  areas: (areas: [number, number, number, number][]) => (native ? invoke<null>("desktop_areas", { areas }) : Promise.resolve(null)),
   onCursor: (run: (x: number, y: number) => void) => listen<[number, number]>("cursor", ([x, y]) => run(x, y)),
 };
 

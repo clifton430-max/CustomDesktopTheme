@@ -81,7 +81,7 @@ export function SkillEditor({ skill, onClose }: { skill: Skill; onClose: () => v
             <Rules title="Avoid" rules={draft.avoid} onChange={(avoid) => set({ avoid })} placeholder="Add something to avoid" note="ChatGPT has no separate field for negative prompts, so these are sent as things to avoid." />
             {draft.leftOut.length > 0 && <section><h2 className="text-xl">Left out on purpose</h2><p className="mt-1 text-muted">These belong to the original subject, so other characters don't inherit them: {draft.leftOut.join(", ")}.</p></section>}
             <section>
-              <Head title="Reference pictures"><Button icon={<Plus size={16} />} onClick={() => setShow("reference")}>Add</Button></Head>
+              <Head title="Reference pictures"><Button className={EDITS} icon={<Plus size={16} />} onClick={() => setShow("reference")}>Add</Button></Head>
               {!draft.references.length && <p className="text-muted">Add a picture, part of one, or an animation, and say what to reuse. Up to two are sent with each generation.</p>}
               <div className="grid grid-cols-3 gap-3">
                 {draft.references.map((r, i) => (
@@ -95,7 +95,7 @@ export function SkillEditor({ skill, onClose }: { skill: Skill; onClose: () => v
             </section>
             {(["good", "bad"] as const).map((k) => (
               <section key={k}>
-                <Head title={k === "good" ? "Good examples" : "Bad examples"}><Button icon={<Plus size={16} />} onClick={() => setShow(k)}>Add</Button></Head>
+                <Head title={k === "good" ? "Good examples" : "Bad examples"}><Button className={EDITS} icon={<Plus size={16} />} onClick={() => setShow(k)}>Add</Button></Head>
                 <div className="grid grid-cols-4 gap-3">{draft[k].map((id) => <div key={id} className="group relative"><Pic id={id} className="h-24" /><Drop label="Remove example" onClick={() => set({ [k]: draft[k].filter((x) => x !== id) })} /></div>)}</div>
                 {!draft[k].length && <p className="text-muted">{k === "good" ? "Results that show this skill at its best." : "Results that show what goes wrong."} Examples are for you; they aren't sent.</p>}
               </section>
@@ -174,7 +174,9 @@ export function SkillEditor({ skill, onClose }: { skill: Skill; onClose: () => v
 }
 
 const Head = ({ title, children }: { title: string; children: ReactNode }) => <div className="mb-3 flex h-9 items-center justify-between"><h2 className="text-xl">{title}</h2>{children}</div>;
-const Drop = ({ label, onClick }: { label: string; onClick: () => void }) => <IconButton label={label} onClick={onClick} className="absolute top-1 right-1 size-7 bg-panel opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><X size={14} /></IconButton>;
+/** A built-in skill can only be read, so controls that change it are left out. */
+const EDITS = "in-[fieldset:disabled]:hidden";
+const Drop = ({ label, onClick }: { label: string; onClick: () => void }) => <IconButton label={label} onClick={onClick} className={`absolute top-1 right-1 size-7 bg-panel opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${EDITS}`}><X size={14} /></IconButton>;
 
 export function Pic({ id, className = "" }: { id: string; className?: string }) {
   const a = useStudio((s) => s.assets.find((x) => x.id === id));
@@ -197,12 +199,12 @@ function Rules({ title, rules, onChange, placeholder, note }: { title: string; r
               <span title={BASIS[r.basis]} aria-label={BASIS[r.basis]} role="img" className="mt-1.5 text-muted"><Sign size={16} /></span>
               <textarea aria-label={`${title} ${i + 1}`} rows={1} value={r.text} maxLength={300} onChange={(e) => onChange(rules.map((x, n) => (n === i ? { text: e.target.value.replace(/\n/g, " "), basis: "you" } : x)))}
                 className="min-w-0 flex-1 resize-none rounded-ui bg-transparent px-1.5 py-1 [field-sizing:content] hover:bg-raised/60 focus:bg-raised" />
-              <IconButton label="Remove" className="size-7 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" onClick={() => onChange(rules.filter((_, n) => n !== i))}><X size={14} /></IconButton>
+              <IconButton label="Remove" className={`size-7 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 ${EDITS}`} onClick={() => onChange(rules.filter((_, n) => n !== i))}><X size={14} /></IconButton>
             </li>
           );
         })}
       </ul>
-      <form className="mt-1 flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
+      <form className={`mt-1 flex gap-2 ${EDITS}`} onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input aria-label={placeholder} value={draft} maxLength={300} onChange={(e) => setDraft(e.target.value)} placeholder={placeholder} className={`${field} h-9`} /><Button type="submit" disabled={!draft.trim()}>Add</Button>
       </form>
       {note && <p className="mt-2 text-sm text-muted">{note}</p>}

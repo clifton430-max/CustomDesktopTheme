@@ -89,13 +89,14 @@ export function wordsFor(theme: Theme) {
 
 /** Waits for the preview to finish drawing, then takes its picture. */
 async function photograph(): Promise<string | null> {
-  if (!native) return null;
+  // A hidden window draws nothing, so there would be no picture to wait for.
+  if (!native || document.hidden) return null;
   await new Promise((r) => setTimeout(r, 1500));
   const r = document.querySelector("[data-screen]")?.getBoundingClientRect();
   if (!r || r.width < 100) return null;
   document.documentElement.dataset.photo = "1"; // hides messages that float over the preview
   try {
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 1000); });
     return await pictureOf(r).catch(() => null);
   } finally { delete document.documentElement.dataset.photo; }
 }

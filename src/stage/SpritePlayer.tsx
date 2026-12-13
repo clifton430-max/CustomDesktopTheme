@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { later } from "../power/power";
 import { api, type Character, type Clip, type Recipe, type Sprite } from "../lib/api";
 
 /** How long one round of a clip takes, in milliseconds. */
@@ -19,7 +20,7 @@ export function SpritePlayer({ sprite, clips, clip, scale, playing = true, frame
     const ctx = ref.current?.getContext("2d");
     if (!ctx || !current) return;
     const sheet = new Image();
-    let timer = 0, n = fixed ?? 0;
+    let cancel = () => {}, n = fixed ?? 0;
     const draw = () => {
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(sheet, (n % current.frames) * w, clip * h, w, h, 0, 0, w, h);
@@ -27,12 +28,12 @@ export function SpritePlayer({ sprite, clips, clip, scale, playing = true, frame
     sheet.onload = () => {
       draw();
       const next = () => {
-        timer = window.setTimeout(() => { n = (n + 1) % current.frames; draw(); report.current?.(n); next(); }, (1000 / current.fps) * (current.drawn?.holds[n % current.frames] ?? 1));
+        cancel = later("character", () => { n = (n + 1) % current.frames; draw(); report.current?.(n); next(); }, (1000 / current.fps) * (current.drawn?.holds[n % current.frames] ?? 1));
       };
       if (playing) next();
     };
     sheet.src = sprite.sheet;
-    return () => { sheet.onload = null; clearTimeout(timer); };
+    return () => { sheet.onload = null; cancel(); };
   }, [sprite, clip, current?.frames, current?.fps, current?.drawn, playing, playing ? 0 : fixed, w, h]);
 
   return <canvas ref={ref} width={w} height={h} className={className} style={{ width: w * scale, height: h * scale, imageRendering: "pixelated", transform: flip ? "scaleX(-1)" : undefined }} />;

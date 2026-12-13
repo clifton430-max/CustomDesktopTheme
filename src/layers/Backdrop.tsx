@@ -3,6 +3,8 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { VOICES, type Skin } from "../design/skin";
 import { fileUrl, type Asset, type Layer, type Theme } from "../lib/api";
 import { aimAt, CAMERA_EASE, CAMERA_SLIDE, Stage } from "../stage/Stage";
+import { loop } from "../power/power";
+import { Film, Gif } from "../stage/Film";
 import { Effect } from "./Effect";
 import { PLAIN } from "./model";
 
@@ -47,20 +49,19 @@ function Camera({ amount, frozen, active, children }: { amount: number; frozen: 
     const set = (x: number, y: number) => { el.style.setProperty("--cx", `${-x * 100}cqw`); el.style.setProperty("--cy", `${-y * 100}cqw`); };
     const size = amount * CAMERA_SLIDE;
     if (!active || frozen || !amount || matchMedia("(prefers-reduced-motion: reduce)").matches) { set(0, 0); return; }
-    let aim = { x: 0, y: 0 }, at = { x: 0, y: 0 }, frame = 0, last = 0;
-    const step = (now: number) => {
-      const ease = 1 - Math.exp(-Math.min((now - last) / 1000 || 0.016, 0.05) * CAMERA_EASE);
-      last = now;
+    let aim = { x: 0, y: 0 }, at = { x: 0, y: 0 };
+    const frames = loop(["wallpaper"], (seconds) => {
+      const ease = 1 - Math.exp(-Math.min(seconds, 0.05) * CAMERA_EASE);
       at = { x: at.x + (aim.x - at.x) * ease, y: at.y + (aim.y - at.y) * ease };
       set(at.x * size, at.y * size);
-      frame = Math.abs(aim.x - at.x) + Math.abs(aim.y - at.y) > 0.001 ? requestAnimationFrame(step) : 0;
-    };
-    const go = (next: typeof aim) => { aim = next; if (!frame) { last = performance.now(); frame = requestAnimationFrame(step); } };
+      return Math.abs(aim.x - at.x) + Math.abs(aim.y - at.y) > 0.001;
+    });
+    const go = (next: typeof aim) => { aim = next; frames.start(); };
     const move = (e: PointerEvent) => go(aimAt(e.clientX, e.clientY));
     const leave = () => go({ x: 0, y: 0 });
     addEventListener("pointermove", move);
     document.documentElement.addEventListener("pointerleave", leave);
-    return () => { cancelAnimationFrame(frame); removeEventListener("pointermove", move); document.documentElement.removeEventListener("pointerleave", leave); };
+    return () => { frames.stop(); removeEventListener("pointermove", move); document.documentElement.removeEventListener("pointerleave", leave); };
   }, [amount, frozen, active]);
   return <div ref={ref} className="absolute inset-0">{children}</div>;
 }
@@ -82,23 +83,23 @@ function Content({ layer: l, assets, skin }: { layer: Layer; assets: Asset[]; sk
     case "picture": {
       const a = assets.find((x) => x.id === l.options.assetId);
       const style: CSSProperties = { width: `${l.size * 100}cqw`, transform: l.options.flip ? "scaleX(-1)" : undefined, imageRendering: l.options.pixelated ? "pixelated" : undefined };
-      if (!a) return <div style={{ ...motion, ...style }} className="grid aspect-square place-items-center border border-dashed border-current p-4 text-center">This picture is missing</div>;
+      if (!a) return <div data-part="effects" style={{ ...motion, ...style }} className="grid aspect-square place-items-center border border-dashed border-current p-4 text-center">This picture is missing</div>;
       return (
-        <div style={{ ...motion, mixBlendMode: l.options.blend }}>
-          {a.kind === "video" ? <video src={fileUrl(a.file)} muted loop autoPlay playsInline style={style} className="block" /> : <img src={fileUrl(a.file)} alt="" draggable={false} style={style} className="block max-w-none" />}
+        <div data-part="effects" style={{ ...motion, mixBlendMode: l.options.blend }}>
+          {a.kind === "video" ? <Film src={fileUrl(a.file)} style={style} className="block" /> : a.kind === "gif" ? <Gif src={fileUrl(a.file)} style={style} className="block max-w-none" /> : <img src={fileUrl(a.file)} alt="" draggable={false} style={style} className="block max-w-none" />}
         </div>
       );
     }
     case "text": {
       const v = VOICES[l.options.voice ?? skin.voice], color = l.options.color ?? c.ink;
       return (
-        <p style={{ ...motion, fontFamily: `${v.display}, serif`, fontWeight: v.weight, fontSize: `${l.size * 100}cqw`, color, textShadow: l.options.shadow ? `0 .04em .25em rgba(0,0,0,${l.options.shadow})` : undefined }}
+        <p data-part="effects" style={{ ...motion, fontFamily: `${v.display}, serif`, fontWeight: v.weight, fontSize: `${l.size * 100}cqw`, color, textShadow: l.options.shadow ? `0 .04em .25em rgba(0,0,0,${l.options.shadow})` : undefined }}
           className="text-center leading-[1.05] whitespace-pre">{l.options.text || " "}</p>
       );
     }
     case "shape": {
       const { form, ratio, fill, corners, outline } = l.options, paint = fill ?? c.accent;
-      return <div style={{
+      return <div data-part="effects" style={{
         ...motion, width: `${l.size * 100}cqw`, aspectRatio: ratio, borderRadius: form === "ellipse" ? "50%" : `${corners * l.size * 100}cqw`,
         ...(outline ? { border: `${outline}px solid ${paint}` } : { background: paint }),
       }} />;

@@ -66,6 +66,16 @@ Widgets sit just above the icons, on the main screen. Buttons and checkboxes wor
 
 Closing the studio leaves the theme running; the eyes in the menu bar bring the studio back or take the theme off. The Mac's own wallpaper setting is never changed, so quitting restores it. **Open at login** is in Settings.
 
+## Performance and battery
+
+The desktop stops when nobody can see it: while other windows cover it, behind a full screen app, and while the Mac is locked or asleep. Drawing, video, effects, widgets and the character really stop, so the app uses next to no processor time. After five minutes of that it also gives back pictures and graphics memory. When the desktop shows again, everything carries on from where it was.
+
+Each screen is judged separately, and so are the widgets and a character that stands behind windows. A character that is always visible keeps going until the screen is off or an app is full screen.
+
+**Settings** has a switch for each part, the waiting time, when to free memory, how much must be covered, frame rates, and what to do on battery or in Low Power Mode. Background sound keeps playing unless you let it rest too. If you switch a part off there, macOS itself may still stop it behind windows that cover the screen completely.
+
+Making themes, exporting and everything else you start never pause, and macOS is asked not to slow them down.
+
 ## Status
 
 | Area | Works | Remaining |
@@ -79,7 +89,7 @@ Closing the studio leaves the theme running; the eyes in the menu bar bring the 
 | Skills & Memory | Save any result as a skill, study by Claude or ChatGPT, automatic choice with reasons, collections, versions, side-by-side tests, memories with three learning modes, records with make again and make similar, import and export | Advice for widgets and layouts, which aren't generated; those skills carry settings instead |
 | Icons | Nine folder icons per theme, illustrated by ChatGPT or drawn instantly in the theme's colors; put on real folders, updated when the theme changes, fully restorable | Single icons from your own pictures, app icons |
 | Sounds | Six built-in background sounds to mix, your own files, character noises and babble, mute | |
-| Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, restore on launch, menu bar item, open at login | Per-screen themes and widgets |
+| Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, rest while covered, battery saving, restore on launch, menu bar item, open at login | Per-screen themes and widgets |
 | Theme Editor | Picture, text, shape and effect layers with depth; drag, resize, turn, reorder, hide, lock; wallpaper adjustments; layers drawn by ChatGPT; undo and redo | Grouping, selecting several layers |
 | Widget Studio | Clock, calendar, weather, music, to-do, countdown, system, speech, note; drag to arrange, undo and redo, full styling, lines written by ChatGPT | Album art, picture widget |
 
@@ -87,6 +97,6 @@ macOS has no supported way for an app to change the system cursor, so cursor the
 
 Very low quality sound files (8 kHz, like old voice recordings) longer than two minutes are silent on the Mac, because of its web engine.
 
-GIF wallpapers show their first frame; GIFs added as layers move. Falling petals and other effects keep the processor working while they show, around 15 to 20% of one core. Moving the mouse turns the wallpaper, which costs up to about a third of a core while it moves and almost nothing when it stops. Video playback depends on the formats the operating system supports.
+GIF wallpapers show their first frame; GIFs added as layers move. Falling petals and other effects keep the processor working while they show, around 15 to 20% of one core, and nothing while covered. Moving the mouse turns the wallpaper, which costs up to about a third of a core while it moves and almost nothing when it stops. Video playback depends on the formats the operating system supports.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.

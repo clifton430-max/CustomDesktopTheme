@@ -15,7 +15,7 @@ type Filter = { by: "all" } | { by: "favorites" } | { by: "category"; id: string
 export function SkillsPage() {
   const { ready, skills, collections, memories, usage, studying, open } = useSkills();
   const [filter, setFilter] = useState<Filter>({ by: "all" }), [query, setQuery] = useState(""), [view, setView] = useState<"cards" | "list">(() => (localStorage.getItem("skillView") === "list" ? "list" : "cards"));
-  const [sort, setSort] = useState<"recent" | "used" | "name">("recent"), [naming, setNaming] = useState<Collection | "new" | null>(null), [doomed, setDoomed] = useState<Collection | null>(null);
+  const [sort, setSort] = useState<"recent" | "used" | "name">("recent"), [naming, setNaming] = useState<Collection | "new" | null>(null), [doomed, setDoomed] = useState<Collection | null>(null), [leaving, setLeaving] = useState<Skill | null>(null);
   const [drag, setDrag] = useState<{ skill: Skill; x: number; y: number; over: string | null } | null>(null), moved = useRef(false);
   const tab = open.tab, show = (o: Partial<typeof open>) => useSkills.setState({ open: { ...open, skillId: null, ...o } });
   useEffect(() => localStorage.setItem("skillView", view), [view]);
@@ -108,7 +108,7 @@ export function SkillsPage() {
                       {picturesOf(s.doc).length ? <span className="flex gap-px">{picturesOf(s.doc).slice(0, 2).map((id) => <Pic key={id} id={id} className="pointer-events-none h-32 flex-1 rounded-none" />)}</span> : <span className="grid h-32 place-items-center bg-raised"><Books size={38} weight="duotone" className="text-accent" /></span>}
                       <span className="block px-4 pt-3"><span className="display block truncate text-xl">{s.name}</span><span className="block text-sm text-muted">{studying.includes(s.id) ? "Being studied" : s.doc.category}</span><span className="mt-1.5 line-clamp-2 block min-h-[2.9em]">{s.doc.description || s.doc.rules[0]?.text}</span></span>
                     </button>
-                    <div data-nodrag className="flex items-center gap-1 px-4 pt-1 pb-2.5"><Controls skill={s} uses={used(s)} /></div>
+                    <div data-nodrag className="flex items-center gap-1 px-4 pt-1 pb-2.5"><Controls skill={s} uses={used(s)} onDelete={() => setLeaving(s)} /></div>
                   </li>
                 ))}
               </ul>
@@ -120,7 +120,7 @@ export function SkillsPage() {
                       {picturesOf(s.doc)[0] ? <Pic id={picturesOf(s.doc)[0]} className="pointer-events-none h-9 w-14! shrink-0" /> : <span className="grid h-9 w-14 shrink-0 place-items-center rounded-ui bg-raised"><Books size={18} className="text-accent" /></span>}
                       <span className="w-60 shrink-0 truncate">{s.name}</span><span className="min-w-0 flex-1 truncate text-muted">{s.doc.description || s.doc.rules[0]?.text}</span><span className="w-36 shrink-0 truncate text-sm text-muted">{s.doc.category}</span>
                     </button>
-                    <div data-nodrag className="flex w-52 items-center gap-1"><Controls skill={s} uses={used(s)} /></div><CaretRight size={14} className="text-muted" />
+                    <div data-nodrag className="flex w-52 items-center gap-1"><Controls skill={s} uses={used(s)} onDelete={() => setLeaving(s)} /></div><CaretRight size={14} className="text-muted" />
                   </li>
                 ))}
               </ul>
@@ -130,16 +130,18 @@ export function SkillsPage() {
       )}
       {drag && <div className="pointer-events-none fixed z-50 max-w-56 truncate rounded-ui border border-accent bg-panel px-3 py-1.5" style={{ left: drag.x + 12, top: drag.y + 10 }}>{drag.skill.name}</div>}
       {naming && <NameCollection at={naming} onClose={() => setNaming(null)} onDone={(c) => pick({ by: "collection", id: c.id })} />}
+      {leaving && <Confirm title="Delete this skill?" body={leaving.doc.builtin ? `${leaving.name} only describes how the studio works, so your themes will be made the same way without it.` : `${leaving.name} and its history will be gone. Pictures and themes made with it stay.`} action="Delete skill" onConfirm={() => void removeEntry("skills", leaving.id)} onClose={() => setLeaving(null)} />}
       {doomed && <Confirm title="Delete this collection?" body={`${doomed.name} goes away. The skills in it stay.`} action="Delete collection" onConfirm={() => { pick({ by: "all" }); void removeEntry("collections", doomed.id); }} onClose={() => setDoomed(null)} />}
     </div>
   );
 }
 
-function Controls({ skill: s, uses }: { skill: Skill; uses: number }) {
+function Controls({ skill: s, uses, onDelete }: { skill: Skill; uses: number; onDelete: () => void }) {
   return (
     <>
       <span className="mr-auto text-sm text-muted">{s.doc.builtin ? "Built in" : uses ? `Used ${uses}×` : "Not used yet"}</span>
       <IconButton label={s.doc.favorite ? `Remove ${s.name} from favorites` : `Add ${s.name} to favorites`} aria-pressed={s.doc.favorite} onClick={() => void setSkill(s, { favorite: !s.doc.favorite })}><Star size={17} weight={s.doc.favorite ? "fill" : "regular"} className={s.doc.favorite ? "text-accent" : ""} /></IconButton>
+      <IconButton label={`Delete ${s.name}`} onClick={onDelete}><Trash size={16} /></IconButton>
       {!s.doc.builtin && <div className="w-10"><Toggle label="" name={`Use ${s.name}`} checked={s.doc.enabled} onChange={(enabled) => void setSkill(s, { enabled })} /></div>}
     </>
   );

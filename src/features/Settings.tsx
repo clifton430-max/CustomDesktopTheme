@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Mode } from "../design/skin";
 import { checkClaude, setWishes, useEyes } from "../eyes/store";
+import { PowerSettings } from "./PowerSettings";
 import { CLAUDE_HELP } from "./SecondEyes";
 import { checkAccount, connect, useAi } from "../ai";
 import { Button, Choice, Toggle } from "../design/ui";
@@ -35,6 +36,7 @@ export function Settings() {
         <Row title="Light or dark" body="The studio normally goes light or dark with the theme's picture.">
           <div className="w-80"><Choice<Mode> label="Light or dark" value={mode} onChange={setMode} options={[{ value: "picture", label: "Match picture" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} /></div>
         </Row>
+        <PowerSettings />
         <Row title="Aseprite" body={!ase ? "Looking for Aseprite…" : ase.found
           ? `${ase.found.version} is ready. Found at ${ase.found.path}`
           : ase.configured ? `The program at ${ase.configured} no longer works. Choose it again, or let the studio search.`
@@ -65,7 +67,7 @@ export function Settings() {
   );
 }
 
-function Row({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
+export function Row({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
   return (
     <section className="flex items-center justify-between gap-10 border-t border-line/60 py-6">
       <div className="min-w-0"><h2 className="text-2xl">{title}</h2><p className="mt-1.5 max-w-md text-muted [overflow-wrap:anywhere] select-text">{body}</p></div>
