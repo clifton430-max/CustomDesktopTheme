@@ -14,6 +14,8 @@ pub mod media;
 pub mod skillfile;
 pub mod sprite;
 pub mod store;
+#[cfg(target_os = "macos")]
+mod turns;
 
 use api::{Request, Studio};
 use desktop::Desktop;

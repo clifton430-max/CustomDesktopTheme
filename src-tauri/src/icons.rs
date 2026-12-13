@@ -201,9 +201,9 @@ mod system {
                 ),
                 None => None,
             };
-            // This call fails now and then when two threads make it at once.
-            static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-            let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(_turn) = crate::turns::take(std::time::Duration::from_secs(20)) else {
+                bail!("macOS is waiting for your answer in another window. Answer it, then try again");
+            };
             let path = NSString::from_str(&folder.to_string_lossy());
             let change = || NSWorkspace::sharedWorkspace().setIcon_forFile_options(image.as_deref(), &path, NSWorkspaceIconCreationOptions::empty());
             let done = change() || {

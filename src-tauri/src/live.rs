@@ -7,7 +7,6 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     path::Path,
-    process::Command,
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -148,19 +147,107 @@ pub fn places(query: &str) -> Result<Value> {
 /// Players that can be asked, if they are already open. Asking one that isn't would start it.
 #[cfg(target_os = "macos")]
 fn players() -> impl Iterator<Item = &'static str> {
-    ["Spotify", "Music"].into_iter().filter(|name| {
-        Command::new("/usr/bin/pgrep").args(["-x", name]).output().is_ok_and(|o| o.status.success())
-    })
+    use objc2_app_kit::NSRunningApplication;
+    use objc2_foundation::NSString;
+    [("Spotify", "com.spotify.client"), ("Music", "com.apple.Music")].into_iter()
+        .filter(|(_, id)| !NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(id)).is_empty())
+        .map(|(name, _)| name)
+}
+
+/// Runs AppleScript inside this app. A helper such as `osascript` would be simpler, but macOS shows it
+/// in the Dock under this app's name for as long as it runs, so an icon kept coming and going.
+#[cfg(target_os = "macos")]
+mod applescript {
+    use anyhow::{bail, Result};
+    use objc2::{msg_send, rc::{autoreleasepool, Retained}, runtime::AnyObject, AnyThread};
+    use objc2_foundation::{ns_string, NSAppleEventDescriptor, NSAppleScript, NSDictionary, NSNumber, NSString};
+    use std::{
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc::{channel, Sender},
+            Arc, LazyLock, Mutex,
+        },
+        time::Duration,
+    };
+
+    type Job = (String, Sender<Result<String, i64>>);
+
+    /// One thread does all of it: AppleScript isn't made to be used from several, and the main one must
+    /// never wait for another app or for a permission window.
+    static WORKER: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(|| {
+        let (send, jobs) = channel::<Job>();
+        std::thread::Builder::new().name("applescript".into()).spawn(move || {
+            for (source, answer) in jobs {
+                let result = evaluate(&source);
+                // Free before answering, so whoever gets the answer can ask again at once.
+                BUSY.store(false, Ordering::SeqCst);
+                answer.send(result).ok();
+            }
+        }).ok();
+        Mutex::new(send)
+    });
+    static BUSY: LazyLock<Arc<AtomicBool>> = LazyLock::new(Arc::default);
+
+    fn evaluate(source: &str) -> Result<String, i64> {
+        // Folder icons are being written. The next check is only seconds away.
+        let Some(_turn) = crate::turns::take(Duration::from_secs(5)) else { return Err(0) };
+        autoreleasepool(|_| {
+            let Some(script) = NSAppleScript::initWithSource(NSAppleScript::alloc(), &NSString::from_str(source)) else { return Err(0) };
+            let mut problem: Option<Retained<NSDictionary<NSString, AnyObject>>> = None;
+            // Called by hand because it returns nothing after an error, which the ready-made binding treats as impossible.
+            // SAFETY: the types match the method's, and only this thread runs scripts.
+            let answer: Option<Retained<NSAppleEventDescriptor>> = unsafe { msg_send![&script, executeAndReturnError: &mut problem] };
+            if let Some(p) = problem {
+                let number = p.objectForKey(ns_string!("NSAppleScriptErrorNumber")).and_then(|n| n.downcast::<NSNumber>().ok()).map_or(0, |n| n.as_i64());
+                return Err(number);
+            }
+            Ok(answer.and_then(|a| a.stringValue()).map(|s| s.to_string()).unwrap_or_default())
+        })
+    }
+
+    /// Fails with the AppleScript error number in the message.
+    pub fn run(source: &str) -> Result<String> {
+        // Still waiting for an earlier answer, most likely for the person to allow it. Don't pile up more.
+        if BUSY.swap(true, Ordering::SeqCst) {
+            bail!("busy");
+        }
+        let (send, wait) = channel();
+        if WORKER.lock().unwrap_or_else(|e| e.into_inner()).send((source.into(), send)).is_err() {
+            BUSY.store(false, Ordering::SeqCst);
+            bail!("AppleScript isn't available");
+        }
+        match wait.recv_timeout(Duration::from_secs(8)) {
+            Ok(Ok(text)) => Ok(text),
+            Ok(Err(number)) => bail!("error {number}"),
+            Err(_) => bail!("no answer"),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Only scripts that talk to no other app, so nobody is asked for permission.
+        #[test]
+        fn answers_errors_and_heavy_use() {
+            assert_eq!(run("return \"playing\" & linefeed & \"A \u{266a} song\"").unwrap(), "playing\nA \u{266a} song");
+            assert_eq!(run("error \"no\" number -1743").unwrap_err().to_string(), "error -1743");
+            assert!(run("this is not a script").is_err());
+            for i in 0..200 {
+                assert_eq!(run(&format!("return ({i} * 2) as text")).unwrap(), (i * 2).to_string());
+            }
+            let slow = std::thread::spawn(|| run("delay 0.6\nreturn \"done\""));
+            std::thread::sleep(Duration::from_millis(250));
+            assert_eq!(run("return \"x\"").unwrap_err().to_string(), "busy", "must not queue behind a question that is waiting");
+            assert_eq!(slow.join().unwrap().unwrap(), "done");
+            assert_eq!(run("return \"x\"").unwrap(), "x");
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
 fn script(app: &str, body: &str) -> Result<String> {
-    let source = format!("with timeout of 5 seconds\ntell application \"{app}\"\n{body}\nend tell\nend timeout");
-    let out = Command::new("/usr/bin/osascript").args(["-e", &source]).output()?;
-    if !out.status.success() {
-        bail!("{}", String::from_utf8_lossy(&out.stderr).trim().to_string());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim_end_matches('\n').to_string())
+    applescript::run(&format!("with timeout of 5 seconds\ntell application \"{app}\"\n{body}\nend tell\nend timeout"))
 }
 
 /// macOS asks the person for permission the first time a player is open.

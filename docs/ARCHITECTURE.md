@@ -85,6 +85,10 @@ src-tauri/examples/bridge.rs   development only
 
 **Aseprite jobs take turns.** Two copies starting at once can block each other for good. Start it only through `aseprite.rs`.
 
+**No helper programs for anything that repeats.** macOS shows a helper such as `osascript` in the Dock under this app's name while it runs, so the music widget made an icon come and go every four seconds. `live.rs` runs AppleScript inside the app, on one thread of its own.
+
+**Folder icons and AppleScript take turns** (`turns.rs`). Both rely on an old part of macOS with one shared state, and overlapping damages icons.
+
 ## Where the next stages attach
 
 - **Another AI service:** implement `Provider` and `Session` in `ai/`, and choose it in `Studio::open`. Keep any key in the OS keychain, never in the UI.
