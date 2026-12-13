@@ -106,7 +106,7 @@ export function SkillsPage() {
                   <li key={s.id} onPointerDown={(e) => grab(e, s)} className={`rise flex flex-col overflow-hidden rounded-ui border border-line bg-panel transition-[border-color,opacity] hover:border-accent ${s.doc.enabled ? "" : "opacity-60"}`}>
                     <button onClick={() => !moved.current && show({ skillId: s.id })} className="flex-1 text-left">
                       {picturesOf(s.doc).length ? <span className="flex gap-px">{picturesOf(s.doc).slice(0, 2).map((id) => <Pic key={id} id={id} className="pointer-events-none h-32 flex-1 rounded-none" />)}</span> : <span className="grid h-32 place-items-center bg-raised"><Books size={38} weight="duotone" className="text-accent" /></span>}
-                      <span className="block px-4 pt-3"><span className="display block truncate text-xl">{s.name}</span><span className="block text-sm text-muted">{studying.includes(s.id) ? "ChatGPT is studying this" : s.doc.category}</span><span className="mt-1.5 line-clamp-2 block min-h-[2.9em]">{s.doc.description || s.doc.rules[0]?.text}</span></span>
+                      <span className="block px-4 pt-3"><span className="display block truncate text-xl">{s.name}</span><span className="block text-sm text-muted">{studying.includes(s.id) ? "Being studied" : s.doc.category}</span><span className="mt-1.5 line-clamp-2 block min-h-[2.9em]">{s.doc.description || s.doc.rules[0]?.text}</span></span>
                     </button>
                     <div data-nodrag className="flex items-center gap-1 px-4 pt-1 pb-2.5"><Controls skill={s} uses={used(s)} /></div>
                   </li>

@@ -9,11 +9,13 @@ import { Home } from "./features/Home";
 import { Library } from "./features/Library";
 import { Settings } from "./features/Settings";
 import { IconStudio } from "./features/IconStudio";
+import { SecondEyes } from "./features/SecondEyes";
 import { SkillsPage } from "./features/skills/SkillsPage";
 import { SoundStudio } from "./features/SoundStudio";
 import { ThemeEditor } from "./features/ThemeEditor";
 import { WidgetStudio } from "./features/WidgetStudio";
 import { native, onFileDrop, pickMedia } from "./lib/api";
+import { checkClaude } from "./eyes/store";
 import { loadSkills } from "./skills/store";
 import { activeTheme, assetById, attempt, dismiss, flushAll, go, load, receive, useStudio, type View } from "./store";
 
@@ -40,7 +42,7 @@ export function App() {
   const skin = useMemo(() => deriveSkin(source?.analysis ?? null, theme?.doc.look ?? null, mode, source ?? undefined), [source, theme?.doc.look, mode]);
   useEffect(() => applySkin(skin), [skin]);
 
-  useEffect(() => { void load().then(loadSkills).then(follow); void checkAccount(); }, []);
+  useEffect(() => { void load().then(loadSkills).then(follow); void checkAccount(); void checkClaude(); }, []);
   useEffect(() => onFileDrop(setHover, (paths) => void receive(paths)), []);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -60,7 +62,7 @@ export function App() {
     return () => { removeEventListener("keydown", keys); removeEventListener("contextmenu", menu); removeEventListener("blur", save); removeEventListener("pagehide", save); };
   }, []);
 
-  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, icons: IconStudio, editor: ThemeEditor, sounds: SoundStudio, skills: SkillsPage, library: Library, settings: Settings }[view];
+  const Screen = { home: Home, creator: Creator, character: CharacterStudio, widgets: WidgetStudio, icons: IconStudio, editor: ThemeEditor, sounds: SoundStudio, skills: SkillsPage, eyes: SecondEyes, library: Library, settings: Settings }[view];
   const dropText = view === "character" ? "Drop to start a new character"
     : view === "creator" && theme ? `Drop to add to ${theme.name}` : view === "editor" && theme ? "Drop to add a layer" : "Drop to start a new theme";
 
@@ -97,7 +99,7 @@ export function App() {
           <p className="display text-5xl">{dropText}</p>
         </div>
       )}
-      <div aria-live="polite" className="pointer-events-none absolute inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 *:pointer-events-auto">
+      <div aria-live="polite" data-floating className="pointer-events-none absolute inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 *:pointer-events-auto">
         {importing && (
           <div className="rise rounded-ui border border-line bg-panel px-4 py-3">
             <Busy label={importing.total > 1 ? `Adding ${importing.done + 1} of ${importing.total}: ${importing.name}` : `Adding ${importing.name}`} />

@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, Eye as EyeIcon, MagicWand, Plus, Stop, Trash, X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Eye as EyeIcon, Eyes, MagicWand, Plus, Stop, Trash, X } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type PointerEvent as Drag } from "react";
 import { connect, createWithAi, findEyes, stopWaiting, targetsOf, useAi, withWallpaper } from "../ai";
 import { pickAndReceive } from "../App";
@@ -7,6 +7,7 @@ import { Button, Choice, EditableName, Group, IconButton, Slider, Toggle } from 
 import { api, fileUrl, type Analysis, type Asset, type Eye, type Step, type Theme, type ThemeDoc, type Voice } from "../lib/api";
 import { activeTheme, assetById, attempt, createTheme, editTheme, go, rename, useStudio } from "../store";
 import { DesktopButton } from "./DesktopButton";
+import { openEyes } from "../eyes/store";
 import { Plan } from "./skills/Plan";
 import { ResultBar } from "./skills/ResultBar";
 import { ThemeStage } from "./ThemeStage";
@@ -59,6 +60,7 @@ export function Creator() {
             <>
               <p className="truncate text-muted">{theme.doc.scene.eyes.length ? "Move the cursor. The view turns and the eyes follow." : "Move the cursor to turn the view. Mark the eyes to make them follow it."}</p>
               <span className="flex-1" />
+              {wallpaper && <IconButton label="Let Claude look at this" onClick={() => openEyes(theme, false)}><Eyes size={19} /></IconButton>}
               {wallpaper && <ResultBar result={{ kind: wallpaper.kind === "image" ? "wallpaper" : "video", theme, assetId: wallpaper.id }} />}
               <Button look="quiet" icon={<EyeIcon size={18} />} disabled={!wallpaper} onClick={() => setMarking(true)}>{theme.doc.scene.eyes.length ? "Adjust eyes" : "Mark eyes"}</Button>
               <DesktopButton theme={theme} />

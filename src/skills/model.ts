@@ -6,10 +6,10 @@ export const CATEGORIES = [
   "Lighting", "Composition", "Visual Effects", "Desktop Behavior", "Generation Workflows", "Negative Preferences",
 ] as const;
 
-/** Where a rule comes from. Facts are recorded by the app; readings are ChatGPT's view of a picture. */
+/** Where a rule comes from. Facts are recorded by the app; readings are Claude's or ChatGPT's view of a picture. */
 export type Basis = "fact" | "reading" | "you";
 export interface Rule { text: string; basis: Basis }
-export const BASIS: Record<Basis, string> = { fact: "Recorded by the app", reading: "Read from the pictures by ChatGPT", you: "Written by you" };
+export const BASIS: Record<Basis, string> = { fact: "Recorded by the app", reading: "Read from the pictures by Claude or ChatGPT", you: "Written by you" };
 
 export interface Reference {
   assetId: string;

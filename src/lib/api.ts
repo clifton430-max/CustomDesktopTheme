@@ -212,7 +212,7 @@ export const api = {
   keepFrames: (name: string, pngBase64: string) => call<Asset>("keepFrames", { name, pngBase64 }),
   openAnimations: (path: string) => call<IncomingClip[]>("openAnimations", { path }),
   savedAt: (path: string) => call<number>("savedAt", { path }),
-  setting: (key: "mode" | "activeTheme" | "learning" | "baseline", value: string | null) => call<null>("setSetting", { key, value }),
+  setting: (key: "mode" | "activeTheme" | "learning" | "baseline" | "secondEyes", value: string | null) => call<null>("setSetting", { key, value }),
   aseprite: () => call<AsepriteStatus>("aseprite"),
   aiAccount: () => call<Account>("aiAccount"),
   aiSignIn: () => call<string>("aiSignIn"),
@@ -249,6 +249,9 @@ export const desktop = {
   onChange: (run: (s: DesktopState) => void) => listen("desktop-changed", run),
   onCursor: (run: (x: number, y: number) => void) => listen<[number, number]>("cursor", ([x, y]) => run(x, y)),
 };
+
+/** A picture of part of this window, as base64 PNG. */
+export const pictureOf = (r: { x: number; y: number; width: number; height: number }) => invoke<string>("picture_of", { x: r.x, y: r.y, width: r.width, height: r.height });
 
 export const atLogin = {
   get: async () => (await import("@tauri-apps/plugin-autostart")).isEnabled(),

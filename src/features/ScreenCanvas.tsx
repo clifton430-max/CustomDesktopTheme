@@ -19,11 +19,13 @@ function follow(move: (e: PointerEvent) => void) {
   addEventListener("pointercancel", up);
 }
 
-export function ScreenCanvas({ theme, skin, selected, onSelect, onWidget, onLayer }: {
+export function ScreenCanvas({ theme, skin, selected, onSelect, onWidget, onLayer, still = false }: {
   theme: Theme; skin: Skin; selected: string | null; onSelect: (id: string | null) => void;
   onWidget: (id: string, change: Partial<Widget>, key: string) => void;
   /** Without this, layers are shown but can't be picked. */
   onLayer?: (id: string, change: Partial<Layer>, key: string) => void;
+  /** Only shown: nothing can be picked and the view doesn't move. */
+  still?: boolean;
 }) {
   const assets = useStudio((s) => s.assets);
   const character = useStudio((s) => s.characters.find((c) => c.id === theme.doc.companion?.characterId));
@@ -106,9 +108,9 @@ export function ScreenCanvas({ theme, skin, selected, onSelect, onWidget, onLaye
   return (
     <div className="min-h-0 flex-1 p-6" onPointerDown={() => onSelect(null)}>
       <div ref={room} className="grid size-full place-items-center overflow-hidden">
-        <div ref={frame} style={{ width: size.w * fit, height: size.h * fit }} className="relative overflow-hidden rounded-ui bg-ground">
+        <div ref={frame} data-screen inert={still} style={{ width: size.w * fit, height: size.h * fit }} className="relative overflow-hidden rounded-ui bg-ground">
           <div className="absolute top-0 left-0 origin-top-left" style={{ width: size.w, height: size.h, transform: `scale(${fit})` }}>
-            <Backdrop theme={theme} assets={assets} skin={skin} frozen={!!onLayer && selected !== null} wrap={wrapLayer} />
+            <Backdrop theme={theme} assets={assets} skin={skin} frozen={still || (!!onLayer && selected !== null)} wrap={wrapLayer} />
             <Field skin={skin} top={MENU_BAR} className="pointer-events-none">
               <div ref={field} className="absolute inset-0">
                 {placedWidgets(theme).map((w) => (

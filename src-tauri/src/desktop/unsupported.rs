@@ -14,3 +14,7 @@ pub fn asleep() -> bool {
 }
 
 pub fn raise(_: &WebviewWindow, _: bool) {}
+
+pub fn picture(_: tauri::webview::PlatformWebview, _: [f64; 4], send: std::sync::mpsc::Sender<Result<String, String>>) {
+    send.send(Err("Not on this system yet".into())).ok();
+}

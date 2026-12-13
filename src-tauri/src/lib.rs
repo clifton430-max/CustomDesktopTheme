@@ -162,7 +162,8 @@ pub fn run() {
             desktop::desktop_show,
             desktop::desktop_hide,
             desktop::desktop_grab,
-            desktop::desktop_front
+            desktop::desktop_front,
+            desktop::picture_of
         ])
         .build(tauri::generate_context!())
         .expect("error while starting the studio")

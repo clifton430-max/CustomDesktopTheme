@@ -1,5 +1,5 @@
 import {
-  ArrowClockwise, ArrowCounterClockwise, ArrowDown, ArrowUp, Copy, Eye, EyeSlash, Image, Lock, LockOpen, MagicWand, PersonSimpleRun, Plus, Shapes, Sparkle, Stop, TextT, Trash, UploadSimple, type Icon,
+  ArrowClockwise, ArrowCounterClockwise, ArrowDown, ArrowUp, Copy, Eye, Eyes, EyeSlash, Image, Lock, LockOpen, MagicWand, PersonSimpleRun, Plus, Shapes, Sparkle, Stop, TextT, Trash, UploadSimple, type Icon,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { drawLayer, useAi, withWallpaper } from "../ai";
@@ -12,6 +12,7 @@ import { KINDS } from "../widgets/model";
 import { useThemeSkin } from "../widgets/WidgetView";
 import { Accents, STEPS } from "./Creator";
 import { DesktopButton } from "./DesktopButton";
+import { openEyes } from "../eyes/store";
 import { Plan } from "./skills/Plan";
 import { ResultBar } from "./skills/ResultBar";
 import { COMPANION, ScreenCanvas } from "./ScreenCanvas";
@@ -125,6 +126,7 @@ function Editor({ theme }: { theme: Theme }) {
           <p className="truncate pl-2 text-muted">{id ? "The view holds still while you edit. Press Esc to see it move." : "Pick a layer to change it."}</p>
           <span className="flex-1" />
           {layer && (layer.kind === "picture" || layer.kind === "effect") && <ResultBar result={{ kind: layer.kind === "effect" ? "effect" : "layer", theme, layer }} />}
+          <IconButton label="Let Claude look at this" onClick={() => openEyes(theme, false)}><Eyes size={19} /></IconButton>
           {!id && <ResultBar result={{ kind: "layout", theme }} />}
           <DesktopButton theme={theme} />
         </div>

@@ -2,7 +2,8 @@
 import { create } from "zustand";
 import { api, type Account, type Applied, type Generation, type Guides, type Layer, type Order, type Target, type Theme, type ThemeDoc } from "./lib/api";
 import type { Snapshot } from "./skills/model";
-import { choose, recipeFrom, record } from "./skills/store";
+import { keepPoint, offerLook } from "./eyes/store";
+import { choose, recipeFrom, record, recordOf } from "./skills/store";
 import { pictureLayer } from "./layers/model";
 import { addCharacter, attempt, editTheme, keepAsset, rename, say, useStudio } from "./store";
 
@@ -88,7 +89,9 @@ export function drawIcons(theme: Theme, wishes: string) {
 /** Redraws one result with a change, keeping the rest. */
 export function improveResult(theme: Theme, target: Target, assetId: string, what: string) {
   const { guides, applied } = choose(theme, [target], what);
-  return start({ themeId: theme.id, shape: shape(), improve: { target, assetId, what }, guides, applied });
+  // Carried along, so a picture that was improved twice still knows what was asked for first.
+  const brief = recordOf(assetId)?.doc.order.brief || theme.doc.prompt;
+  return start({ themeId: theme.id, brief, shape: shape(), improve: { target, assetId, what }, guides, applied });
 }
 
 /**
@@ -117,6 +120,8 @@ export function putIcons(theme: Theme, made: Generation["icons"]) {
 const applied = new Set<string>();
 
 async function apply(job: Generation) {
+  // Before the first picture changes the theme, remember how it was.
+  if ((job.wallpaper || job.character || job.layer || job.icons.length) && !applied.has(`${job.id}:point`)) { applied.add(`${job.id}:point`); await keepPoint(job.themeId, "Before new pictures"); }
   const once = (part: string) => { const k = `${job.id}:${part}`; return !applied.has(k) && !!applied.add(k); };
   const theme = () => useStudio.getState().themes.find((t) => t.id === job.themeId);
   if (job.name && once("name") && theme()?.name === "Untitled theme") rename("themes", job.themeId, job.name);
@@ -178,6 +183,8 @@ export async function follow() {
         if (job.error && job.error !== "Stopped") say(job.error, { bad: true });
         if (job.recorded) await record(job.id);
         set({ job: null, startedAt: 0, finished: job });
+        // A whole new wallpaper or character deserves a second look; a single layer can wait to be asked.
+        if (!job.error && (job.wallpaper || job.character)) offerLook(job.themeId);
         void checkAccount();
         break;
       }

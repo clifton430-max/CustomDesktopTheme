@@ -1,7 +1,7 @@
 //! Everything the UI can ask for. One typed request enum, mirrored in `src/lib/api.ts`.
 
 use crate::{
-    ai::{self, codex::Codex, learn, theme::{self, Job, Order}, Provider},
+    ai::{self, claude::{self, Claude}, codex::Codex, learn, review::{self, Question}, theme::{self, Job, Order}, Provider},
     archive, aseprite, icons,
     live::{self, Control, Live, TodoChange},
     media, skillfile,
@@ -37,9 +37,16 @@ pub enum Request {
     /// Saves a skill and keeps this state in its history.
     SaveSkill { id: Option<String>, name: String, doc: Value, note: String },
     SkillVersions { id: String },
-    ExtractSkill { liked: learn::Liked },
-    ImproveSkill { skill: Value },
-    SuggestMemories { reaction: learn::Reaction },
+    /// `claude` picks who studies; the same question goes to either.
+    ExtractSkill { liked: learn::Liked, #[serde(default)] claude: bool },
+    ImproveSkill { skill: Value, #[serde(default)] claude: bool },
+    SuggestMemories { reaction: learn::Reaction, #[serde(default)] claude: bool },
+    ClaudeStatus,
+    /// Claude's opinion of a finished theme. Changes nothing.
+    Review { question: Question },
+    /// Remembers how a theme is now, so it can be brought back.
+    KeepPoint { theme_id: String, name: String, doc: Value },
+    Points { theme_id: String },
     /// Saves skills as one file that another copy of the studio can open.
     ExportSkills { ids: Vec<String>, documents: Vec<skillfile::Document>, path: PathBuf },
     ExportClaudeSkill { folder: PathBuf, slug: String, text: String, references: Vec<skillfile::Reference> },
@@ -182,7 +189,7 @@ impl Studio {
                 "snapshots": self.store.list(Shelf::Snapshots)?,
                 "feedback": self.store.list(Shelf::Feedback)?,
                 "usage": self.store.usage()?,
-                "settings": { "learning": self.store.setting("learning")?, "baseline": self.store.setting("baseline")? },
+                "settings": { "learning": self.store.setting("learning")?, "baseline": self.store.setting("baseline")?, "secondEyes": self.store.setting("secondEyes")? },
             }),
             Request::SaveSkill { id, name, mut doc, note } => {
                 let name = name.trim();
@@ -196,15 +203,39 @@ impl Studio {
                 json!(self.store.save(Shelf::Skills, &id, name, &doc)?)
             }
             Request::SkillVersions { id } => json!(self.store.versions(&id)?),
-            Request::ExtractSkill { liked } => {
+            Request::ExtractSkill { liked, claude } => {
                 let (a, b) = (self.viewable(&liked.results, 3)?, self.viewable(&liked.references, 3)?);
-                learn::extract(self.ai.session(Arc::default())?.as_mut(), &liked, &a, &b)?
+                learn::extract(self.reader(claude)?.as_mut(), &liked, &a, &b)?
             }
-            Request::ImproveSkill { skill } => learn::improve(self.ai.session(Arc::default())?.as_mut(), &skillfile::clean(skill))?,
-            Request::SuggestMemories { reaction } => {
+            Request::ImproveSkill { skill, claude } => learn::improve(self.reader(claude)?.as_mut(), &skillfile::clean(skill))?,
+            Request::SuggestMemories { reaction, claude } => {
                 let files = self.viewable(&reaction.results, 2)?;
-                learn::remember(self.ai.session(Arc::default())?.as_mut(), &reaction, &files)?
+                learn::remember(self.reader(claude)?.as_mut(), &reaction, &files)?
             }
+            Request::ClaudeStatus => json!(claude::status()?),
+            Request::Review { mut question } => {
+                let mut pictures = vec![];
+                if let Some(b64) = question.desktop.take() {
+                    pictures.push(("The finished desktop, exactly as it looks now".to_string(), image::load_from_memory(&B64.decode(b64)?)?));
+                }
+                for p in question.pictures.iter().take(8) {
+                    // Something deleted since is simply not shown.
+                    if let Ok(img) = self.store.asset(&p.asset_id).and_then(|a| media::decode(&theme::viewable(&a))) {
+                        pictures.push((p.label.clone(), img));
+                    }
+                }
+                let mut claude = Claude::new()?;
+                let mut answer = review::review(&mut claude, &question, &pictures)?;
+                answer["model"] = ai::Session::about(&claude)["model"].clone();
+                answer
+            }
+            Request::KeepPoint { theme_id, name, doc } => {
+                let doc = json!({ "themeId": theme_id, "state": doc });
+                let kept = self.store.save(Shelf::Points, &uuid::Uuid::new_v4().to_string(), &name, &doc)?;
+                self.store.prune_points(&theme_id, 30)?;
+                json!(kept)
+            }
+            Request::Points { theme_id } => json!(self.store.list(Shelf::Points)?.into_iter().filter(|p| p.doc["themeId"] == theme_id.as_str()).collect::<Vec<_>>()),
             Request::ExportSkills { ids, documents, path } => {
                 skillfile::export(&self.store, &ids, &documents, &path)?;
                 Value::Null
@@ -281,7 +312,7 @@ impl Studio {
                 json!(saved_at(&path)?)
             }
             Request::SetSetting { key, value } => {
-                if !["mode", "activeTheme", "learning", "baseline"].contains(&key.as_str()) {
+                if !["mode", "activeTheme", "learning", "baseline", "secondEyes"].contains(&key.as_str()) {
                     bail!("Unknown setting {key}");
                 }
                 self.store.set_setting(&key, value.as_deref())?;
@@ -389,6 +420,11 @@ impl Studio {
             }
         }
         Ok(true)
+    }
+
+    /// Who reads pictures and words. Drawing always goes to the drawing provider.
+    fn reader(&self, claude: bool) -> Result<Box<dyn ai::Session>> {
+        if claude { Ok(Box::new(Claude::new()?)) } else { self.ai.session(Arc::default()) }
     }
 
     fn render(&self, asset_id: &str, recipe: &Recipe) -> Result<sprite::Rendered> {

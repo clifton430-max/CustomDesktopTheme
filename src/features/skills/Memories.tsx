@@ -12,7 +12,7 @@ const MODES: Record<Learning, string> = {
   automatic: "Your own reasons for liking or disliking something are remembered right away.",
 };
 const FOR: Record<string, MemoryDoc["targets"]> = { Everything: [], Characters: ["character"], Wallpapers: ["wallpaper"], Layers: ["layer"], Icons: ["icons"], "Only a note": ["interface"] };
-const SOURCE: Record<MemoryDoc["source"], string> = { you: "You wrote this", feedback: "From your feedback", reading: "ChatGPT's reading of your feedback" };
+const SOURCE: Record<MemoryDoc["source"], string> = { you: "You wrote this", feedback: "From your feedback", reading: "Read from your feedback" };
 
 export function Memories() {
   const { memories, learning } = useSkills();
@@ -24,7 +24,7 @@ export function Memories() {
       <div className="max-w-3xl space-y-9">
         <section>
           <h1 className="text-4xl">Memory</h1>
-          <p className="mt-2 mb-4 text-muted">General likes and dislikes, used in every generation they fit. They stay on this computer until a generation sends them to ChatGPT.</p>
+          <p className="mt-2 mb-4 text-muted">General likes and dislikes, used in every generation they fit. They stay on this computer until a generation uses them.</p>
           <div className="max-w-md"><Choice<Learning> label="How the studio learns" value={learning} onChange={setLearning} options={[{ value: "manual", label: "Manual" }, { value: "assisted", label: "Assisted" }, { value: "automatic", label: "Automatic" }]} /></div>
           <p className="mt-2 text-sm text-muted">{MODES[learning]}</p>
         </section>

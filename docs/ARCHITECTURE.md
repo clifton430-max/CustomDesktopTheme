@@ -8,12 +8,14 @@ src/                    React UI
   sound/                synth.ts makes every built-in sound; player.ts plays a theme's mix
   stage/                live wallpaper (WebGL) and sprite playback; no studio knowledge
   layers/               the backdrop: wallpaper adjustments, layers, effects and their camera motion
+  eyes/                 Claude's suggestions (fix.ts is pure) and restore points
   skills/               what skills are, how they are chosen, and what is saved (see SKILLS.md)
   widgets/              widget kinds, their live data and how they look; used by studio and desktop
   features/             one file per screen
 src-tauri/src/          native core; only lib.rs and desktop/ know about Tauri
   api.rs                every operation, as one typed request enum
-  ai/                   Provider trait, the ChatGPT provider (codex.rs), the pipeline (theme.rs)
+  ai/                   Provider trait, the ChatGPT provider (codex.rs), the pipeline (theme.rs),
+                        Claude (claude.rs) and what it is asked (review.rs)
   desktop/              wallpaper and companion windows; macos.rs holds the system calls
   store.rs              SQLite
   skillfile.rs          skills as files
@@ -76,6 +78,12 @@ src-tauri/examples/bridge.rs   development only
 **Release builds hide paths.** `scripts/release.sh` removes the builder's folder names from the program and fails if any are left.
 
 **Skills only ever add to a prompt.** `ai/guide.rs` appends them after the app's own wording, and `baseline.json` guards that wording. Change a prompt on purpose, then record the baseline again.
+
+**Claude suggests, the app acts.** `ai/review.rs` offers a fixed list of changes. `eyes/fix.ts` turns an accepted one into a plain edit, refuses anything that points at nothing, and passes the result through `normalize.ts`. Claude has no tools, and `ai/claude.rs` ends the run if one appears.
+
+**The finished desktop is photographed by the web view itself** (`picture_of`), so it needs no screen recording permission and can't see other windows. A browser can't do this, so test reviews in the packaged app.
+
+**Aseprite jobs take turns.** Two copies starting at once can block each other for good. Start it only through `aseprite.rs`.
 
 ## Where the next stages attach
 

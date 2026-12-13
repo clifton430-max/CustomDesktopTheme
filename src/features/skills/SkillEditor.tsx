@@ -1,12 +1,13 @@
 import { ArrowLeft, BookmarkSimple, ClockCounterClockwise, Eye, File, Flask, MagicWand, PencilSimple, Plus, Star, X } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAi } from "../../ai";
+import { useEyes } from "../../eyes/store";
 import { Button, Chips, Choice, Confirm, EditableName, field, Group, IconButton, Modal, Toggle } from "../../design/ui";
 import { api, call, fileUrl, pickFolders, pickSave, reveal, type Target } from "../../lib/api";
 import { describeParts, putParts } from "../../skills/apply";
 import { toClaudeSkill, toMarkdown } from "../../skills/markdown";
 import { BASIS, CATEGORIES, fingerprint, type Rule, type Skill, type SkillDoc } from "../../skills/model";
-import { duplicateSkill, exportSkills, planOf, removeEntry, saveCollection, saveSkill, setPlan, setSkill, studyLater, useSkills, versionsOf, withoutAvoid, type Version } from "../../skills/store";
+import { duplicateSkill, exportSkills, planOf, removeEntry, saveCollection, saveSkill, setPlan, setSkill, reader, studyLater, useSkills, versionsOf, withoutAvoid, type Version } from "../../skills/store";
 import { activeTheme, attempt, openCharacter, say, useStudio } from "../../store";
 import { bringIn } from "../../character/incoming";
 import { AssetPicker } from "../ThemeEditor";
@@ -20,6 +21,8 @@ export function SkillEditor({ skill, onClose }: { skill: Skill; onClose: () => v
   const { usage, studying, collections, feedback } = useSkills();
   const theme = useStudio(activeTheme), characters = useStudio((s) => s.characters), character = characters.find((c) => c.id === theme?.doc.companion?.characterId) ?? null;
   const ready = useAi((s) => s.account?.access === "ready");
+  useEyes((s) => s.status);
+  const who = reader();
   const [draft, setDraft] = useState<SkillDoc>(skill.doc), [name, setName] = useState(skill.name), [versions, setVersions] = useState<Version[]>([]);
   const [show, setShow] = useState<"test" | "reference" | "good" | "bad" | "delete" | "leave" | "script" | null>(null), [old, setOld] = useState<Version | null>(null);
   const [better, setBetter] = useState<{ description: string; rules: string[]; avoid: string[]; changes: string[] } | null>(null), [busy, setBusy] = useState(false);
@@ -39,7 +42,7 @@ export function SkillEditor({ skill, onClose }: { skill: Skill; onClose: () => v
   };
   async function improve() {
     setBusy(true);
-    const r = await attempt(() => call<NonNullable<typeof better>>("improveSkill", { skill: { name, description: draft.description, rules: draft.rules.map((x) => x.text), avoid: draft.avoid.map((x) => x.text) } }));
+    const r = await attempt(() => call<NonNullable<typeof better>>("improveSkill", { claude: !!who?.claude, skill: { name, description: draft.description, rules: draft.rules.map((x) => x.text), avoid: draft.avoid.map((x) => x.text) } }));
     setBusy(false);
     if (r) setBetter({ ...r, avoid: r.avoid.map(withoutAvoid) });
   }
@@ -62,8 +65,8 @@ export function SkillEditor({ skill, onClose }: { skill: Skill; onClose: () => v
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line/60 px-4">
           <IconButton label="Back to all skills" onClick={() => (dirty ? setShow("leave") : onClose())}><ArrowLeft size={18} /></IconButton>
-          <span className="min-w-0 flex-1 truncate text-muted">{busyStudying ? "ChatGPT is studying this result" : dirty ? "Not saved yet" : `Version ${skill.doc.version}`}</span>
-          {!builtin && ready && <Button look="quiet" icon={<MagicWand size={17} />} disabled={busy || !(draft.rules.length + draft.avoid.length)} onClick={() => void improve()}>{busy ? "Rewriting" : "Improve wording"}</Button>}
+          <span className="min-w-0 flex-1 truncate text-muted">{busyStudying ? `${who?.name ?? "ChatGPT"} is studying this result` : dirty ? "Not saved yet" : `Version ${skill.doc.version}`}</span>
+          {!builtin && who && <Button look="quiet" icon={<MagicWand size={17} />} disabled={busy || !(draft.rules.length + draft.avoid.length)} onClick={() => void improve()}>{busy ? "Rewriting" : "Improve wording"}</Button>}
           {!builtin && ready && skill.doc.targets.length > 0 && <Button look="quiet" icon={<Flask size={17} />} disabled={dirty} onClick={() => setShow("test")}>Test</Button>}
           {builtin ? <Button look="primary" onClick={() => void duplicateSkill(skill).then((r) => r && say("Copied. Edit your own version now"))}>Duplicate to edit</Button>
             : <Button look="primary" disabled={!dirty || !name.trim()} onClick={() => void save()}>Save</Button>}
@@ -98,7 +101,7 @@ export function SkillEditor({ skill, onClose }: { skill: Skill; onClose: () => v
               </section>
             ))}
             {draft.made && <Made made={draft.made} />}
-            {!draft.made?.about && !builtin && ready && skill.doc.good.length > 0 && !draft.rules.some((r) => r.basis === "reading") && <Button icon={<Eye size={17} />} disabled={busyStudying || dirty} onClick={() => void studyLater(skill)}>Let ChatGPT study the examples</Button>}
+            {!draft.made?.about && !builtin && who && skill.doc.good.length > 0 && !draft.rules.some((r) => r.basis === "reading") && <Button icon={<Eye size={17} />} disabled={busyStudying || dirty} onClick={() => void studyLater(skill)}>Let {who.name} study the examples</Button>}
           </div>
         </fieldset>
       </div>
@@ -165,7 +168,7 @@ export function SkillEditor({ skill, onClose }: { skill: Skill; onClose: () => v
         action={old.version !== skill.doc.version && !builtin ? <Button look="primary" onClick={() => void saveSkill(skill.id, old.name, old.doc, `Brought back version ${old.version}`).then(() => { setOld(null); say(`Version ${old.version} is back`); })}>Bring this version back</Button> : null} />}
       {better && <Compare title="Suggested wording" note={better.changes.join(" ")} before={draft} names={["Now", "Suggested"]} onClose={() => setBetter(null)}
         after={{ ...draft, description: better.description, rules: takeOver(better.rules, draft.rules), avoid: takeOver(better.avoid, draft.avoid) }}
-        action={<Button look="primary" onClick={() => { const next = { ...draft, description: better.description, rules: takeOver(better.rules, draft.rules), avoid: takeOver(better.avoid, draft.avoid) }; setBetter(null); void save(next, "Wording improved by ChatGPT"); }}>Use the suggestion</Button>} />}
+        action={<Button look="primary" onClick={() => { const next = { ...draft, description: better.description, rules: takeOver(better.rules, draft.rules), avoid: takeOver(better.avoid, draft.avoid) }; setBetter(null); void save(next, `Wording improved by ${who?.name ?? "ChatGPT"}`); }}>Use the suggestion</Button>} />}
     </div>
   );
 }

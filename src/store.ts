@@ -7,7 +7,7 @@ import type { Mode } from "./design/skin";
 import { pictureLayer } from "./layers/model";
 import { normalizeCharacter, normalizeTheme, QUIET } from "./lib/normalize";
 
-export type View = "home" | "creator" | "character" | "widgets" | "editor" | "icons" | "sounds" | "skills" | "library" | "settings";
+export type View = "home" | "creator" | "character" | "widgets" | "editor" | "icons" | "sounds" | "skills" | "eyes" | "library" | "settings";
 export interface Toast { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }
 
 interface State {

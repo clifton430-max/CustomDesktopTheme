@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Mode } from "../design/skin";
+import { checkClaude, setWishes, useEyes } from "../eyes/store";
+import { CLAUDE_HELP } from "./SecondEyes";
 import { checkAccount, connect, useAi } from "../ai";
 import { Button, Choice, Toggle } from "../design/ui";
 import { api, atLogin, native, pickPath, type AsepriteStatus } from "../lib/api";
@@ -10,6 +12,7 @@ export function Settings() {
   const [ase, setAse] = useState<AsepriteStatus | null>(null);
   const [login, setLogin] = useState(false);
   const { account, checking, waiting } = useAi();
+  const { status: claude, checking: looking, wishes } = useEyes();
   useEffect(() => {
     void attempt(api.aseprite).then(setAse);
     if (native) void attempt(atLogin.get).then((on) => setLogin(!!on));
@@ -46,6 +49,11 @@ export function Settings() {
             <Button look="quiet" disabled={checking} onClick={() => void checkAccount()}>{checking ? "Checking" : "Check again"}</Button>
             {account?.access === "signedOut" && <Button look="primary" disabled={waiting} onClick={() => void connect()}>{waiting ? "Waiting for browser" : "Connect"}</Button>}
           </div>
+        </Row>
+        <Row title="Claude" body={!claude ? "Checking for Claude Code." : claude.access === "ready" ? `Connected through Claude Code with your ${claude.plan ? claude.plan[0].toUpperCase() + claude.plan.slice(1) : "Claude"} plan. Claude looks at finished desktops and compares them with your own words. It only suggests changes; you accept them.` : CLAUDE_HELP[claude.access]}>
+          {claude?.access === "ready" ? (
+            <div className="w-72"><Toggle label="Look after each generation" checked={wishes.auto} onChange={(auto) => setWishes({ auto })} /><Toggle label="Study saved skills" checked={wishes.studies} onChange={(studies) => setWishes({ studies })} /></div>
+          ) : <Button disabled={looking} onClick={() => void checkClaude()}>{looking ? "Checking" : "Check again"}</Button>}
         </Row>
         {native ? (
           <Row title="Open at login" body="Puts your theme back on the desktop when you start your computer, without opening the studio.">

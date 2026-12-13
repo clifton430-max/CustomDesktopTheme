@@ -714,16 +714,18 @@ dependencies = [
 
 [[package]]
 name = "custom-desktop-theme"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "block2",
  "flate2",
  "gif",
  "image",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "objc2-web-kit",
  "rusqlite",
  "serde",
  "serde_json",

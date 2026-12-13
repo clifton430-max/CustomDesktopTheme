@@ -54,6 +54,7 @@ input, textarea { user-select: text; }
 }
 [data-window="companion"] body, [data-window="widgets"] body { background: transparent; }
 [data-window="wallpaper"] body { background: #000; }
+[data-photo] [data-floating] { visibility: hidden; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: var(--accent); color: var(--on-accent); }
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

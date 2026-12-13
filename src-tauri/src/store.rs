@@ -27,6 +27,8 @@ pub enum Shelf {
     /// Records of generations. Kept only for a while unless the person saves one.
     Snapshots,
     Feedback,
+    /// How a theme was before something changed it, to go back to.
+    Points,
 }
 
 impl Shelf {
@@ -39,6 +41,7 @@ impl Shelf {
             Shelf::Memories => "memories",
             Shelf::Snapshots => "snapshots",
             Shelf::Feedback => "feedback",
+            Shelf::Points => "points",
         }
     }
 }
@@ -70,7 +73,7 @@ impl Store {
              CREATE TABLE IF NOT EXISTS skill_usage (skill TEXT PRIMARY KEY, uses INTEGER NOT NULL, last INTEGER NOT NULL);
              PRAGMA user_version = 2;",
         )?;
-        for shelf in [Shelf::Skills, Shelf::Collections, Shelf::Memories, Shelf::Snapshots, Shelf::Feedback] {
+        for shelf in [Shelf::Skills, Shelf::Collections, Shelf::Memories, Shelf::Snapshots, Shelf::Feedback, Shelf::Points] {
             db.execute_batch(&format!(
                 "CREATE TABLE IF NOT EXISTS {} (id TEXT PRIMARY KEY, name TEXT NOT NULL,
                     created INTEGER NOT NULL, updated INTEGER NOT NULL, doc TEXT NOT NULL);", shelf.table()))?;
@@ -160,6 +163,16 @@ impl Store {
         let mut q = db.prepare("SELECT skill, uses, last FROM skill_usage")?;
         let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, serde_json::json!({ "uses": r.get::<_, i64>(1)?, "last": r.get::<_, i64>(2)? }))))?;
         Ok(Value::Object(rows.collect::<rusqlite::Result<_>>()?))
+    }
+
+    /// Keeps the newest restore points of one theme.
+    pub fn prune_points(&self, theme: &str, most: usize) -> Result<()> {
+        self.db().execute(
+            "DELETE FROM points WHERE json_extract(doc, '$.themeId') = ?1 AND id NOT IN
+                (SELECT id FROM points WHERE json_extract(doc, '$.themeId') = ?1 ORDER BY created DESC, rowid DESC LIMIT ?2)",
+            params![theme, most as i64],
+        )?;
+        Ok(())
     }
 
     /// Drops the oldest records nobody chose to save.

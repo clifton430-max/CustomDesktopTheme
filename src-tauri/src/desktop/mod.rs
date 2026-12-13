@@ -229,6 +229,19 @@ pub async fn desktop_hide(app: AppHandle) {
     hide(&app);
 }
 
+/// A picture of part of the studio's own window, in CSS pixels. Nothing outside the window can be seen.
+#[tauri::command]
+pub async fn picture_of(window: WebviewWindow, x: f64, y: f64, width: f64, height: f64) -> Result<String, String> {
+    if window.label() != "main" {
+        return Err("Only the studio can do this".into());
+    }
+    let (send, wait) = std::sync::mpsc::channel();
+    window.with_webview(move |w| system::picture(w, [x, y, width, height], send)).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || wait.recv_timeout(Duration::from_secs(10)).map_err(|_| "The preview couldn't be captured".to_string())?)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Whether the companion walks in front of other windows or behind them, on the desktop.
 #[tauri::command]
 pub async fn desktop_front(app: AppHandle, window: WebviewWindow, front: bool) -> Result<(), String> {

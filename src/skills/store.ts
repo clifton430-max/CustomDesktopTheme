@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { useAi } from "../ai";
 import { api, call, pickSave, reveal, SKILL_FILE, type Applied, type Asset, type Entry, type SkillShelf, type Theme } from "../lib/api";
 import { NO_PLAN } from "../lib/normalize";
+import { claudeReady, readWishes, useEyes } from "../eyes/store";
 import { assetById, attempt, editTheme, keepAsset, say, useStudio } from "../store";
 import { baseline } from "./baseline";
 import { draft, type Result } from "./draft";
@@ -39,9 +40,10 @@ let loading: Promise<void> | null = null;
 export const loadSkills = () => (loading ??= readSkills().finally(() => { loading = null; }));
 
 async function readSkills() {
-  const d = await attempt(() => call<Record<SkillShelf, Entry<unknown>[]> & { usage: State["usage"]; settings: { learning: string | null; baseline: string | null } }>("loadSkills"));
+  const d = await attempt(() => call<Record<SkillShelf, Entry<unknown>[]> & { usage: State["usage"]; settings: { learning: string | null; baseline: string | null; secondEyes: string | null } }>("loadSkills"));
   if (!d) return;
   const all = <T,>(list: Entry<unknown>[], fix: (v: unknown) => T) => list.map((r) => ({ ...r, doc: fix(r.doc) }));
+  readWishes(d.settings.secondEyes);
   set({
     ready: true, usage: d.usage, learning: (["manual", "assisted", "automatic"] as const).find((l) => l === d.settings.learning) ?? "assisted",
     skills: all(d.skills, normalizeSkill), collections: all(d.collections, normalizeCollection), memories: all(d.memories, normalizeMemory),
@@ -90,6 +92,12 @@ export async function removeEntry(shelf: keyof Lists, id: string) {
   if (shelf === "skills") for (const c of get().collections) if (c.doc.skills.includes(id)) void saveCollection({ ...c, doc: { ...c.doc, skills: c.doc.skills.filter((x) => x !== id) } });
 }
 
+/** Who studies results: Claude if it's there and wanted, otherwise ChatGPT. */
+export function reader(): { name: string; claude: boolean } | null {
+  if (claudeReady() && useEyes.getState().wishes.studies) return { name: "Claude", claude: true };
+  return useAi.getState().account?.access === "ready" ? { name: "ChatGPT", claude: false } : null;
+}
+
 /** One click: keep the result as a skill now, and let ChatGPT study it while you carry on. */
 export async function saveAsSkill(result: Result, liked: string[], comment: string, name?: string): Promise<Skill | null> {
   const d = draft(result, liked, comment, context());
@@ -97,7 +105,8 @@ export async function saveAsSkill(result: Result, liked: string[], comment: stri
   if (!first) return null;
   const show = { label: "Open", run: () => showSkills({ skillId: first.id }) };
   void keepRecord(d.snapshotId);
-  if (useAi.getState().account?.access === "ready") { say("Saved as a skill. ChatGPT is studying why it works", { action: show }); void studySkill(first, d, !!name?.trim()); }
+  const who = reader();
+  if (who) { say(`Saved as a skill. ${who.name} is studying why it works`, { action: show }); void studySkill(first, d, !!name?.trim()); }
   else say("Saved as a skill with the settings the app recorded", { action: show });
   return first;
 }
@@ -110,8 +119,9 @@ const context = () => ({ snapshots: get().snapshots, assets: useStudio.getState(
 interface Draft { name: string; doc: SkillDoc; snapshotId: string | null; ask: { kind: string; liked: string[]; comment: string; facts: object; results: string[]; references: string[] } }
 async function studySkill(first: Skill, d: Draft, named: boolean) {
   set((s) => ({ studying: [...s.studying, first.id] }));
-  await attempt(async () => {
-    const f = await call<{ name: string; description: string; scope: "technique" | "style"; rules: string[]; avoid: string[]; tags: string[]; leftOut: string[] }>("extractSkill", { liked: d.ask });
+  const who = reader();
+  if (who) await attempt(async () => {
+    const f = await call<{ name: string; description: string; scope: "technique" | "style"; rules: string[]; avoid: string[]; tags: string[]; leftOut: string[] }>("extractSkill", { liked: d.ask, claude: who.claude });
     const now = get().skills.find((s) => s.id === first.id);
     if (!now) return; // deleted while it was being studied
     const reading = (t: string[]) => t.map((text) => ({ text, basis: "reading" as const }));
@@ -121,7 +131,7 @@ async function studySkill(first: Skill, d: Draft, named: boolean) {
     await saveSkill(first.id, named || now.name !== first.name ? now.name : f.name, {
       ...now.doc, description: f.description, scope: f.scope, rules: [...mine, ...reading(f.rules)], avoid: [...now.doc.avoid, ...reading(things)],
       tags: [...new Set([...now.doc.tags, ...f.tags.map((t) => t.toLowerCase())])].slice(0, 16), leftOut: f.leftOut,
-    }, "ChatGPT studied the result");
+    }, `${who.name} studied the result`);
     say(`${named ? now.name : f.name} is ready to use`, { action: { label: "Open", run: () => showSkills({ skillId: first.id }) } });
   });
   set((s) => ({ studying: s.studying.filter((x) => x !== first.id) }));
@@ -221,8 +231,8 @@ export async function learnFrom(f: { kind: FeedbackDoc["kind"]; liked: boolean; 
   let found: { text: string; kind: MemoryDoc["kind"]; source: MemoryDoc["source"] }[] = f.reasons
     .map((r) => ({ text: (f.liked ? LIKED : DISLIKED)[r] ?? r, kind: f.liked ? "prefer" as const : "avoid" as const, source: "feedback" as const }));
   if (f.comment.trim() || (always && !f.reasons.length)) {
-    const read = useAi.getState().account?.access === "ready" ? await attempt(() => call<{ text: string; kind: MemoryDoc["kind"] }[]>("suggestMemories", { reaction: { kind: label, liked: f.liked, reasons: f.reasons, comment: f.comment, results: f.assets, known } })) : null;
-    // Without ChatGPT the person's own sentence is the memory.
+    const who = reader(), read = who ? await attempt(() => call<{ text: string; kind: MemoryDoc["kind"] }[]>("suggestMemories", { claude: who.claude, reaction: { kind: label, liked: f.liked, reasons: f.reasons, comment: f.comment, results: f.assets, known } })) : null;
+    // With nobody to read it, the person's own sentence is the memory.
     found = [...found, ...(read?.map((m) => ({ ...m, source: "reading" as const })) ?? (f.comment.trim() ? [{ text: f.comment.trim(), kind: f.liked ? "prefer" as const : "avoid" as const, source: "feedback" as const }] : []))];
   }
   const fresh = found.filter((m, i) => m.text && !known.some((k) => k.toLowerCase() === m.text.toLowerCase()) && found.findIndex((x) => x.text.toLowerCase() === m.text.toLowerCase()) === i);

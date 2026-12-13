@@ -1,10 +1,12 @@
 //! Theme generation. `Provider` is the only thing the pipeline knows about an AI service,
 //! so another one can be added without touching `theme.rs`, the API or the UI.
 
+pub mod claude;
 pub mod codex;
 pub mod guide;
 pub mod learn;
 pub mod record;
+pub mod review;
 pub mod theme;
 
 use anyhow::Result;

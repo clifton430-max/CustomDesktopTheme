@@ -1,6 +1,12 @@
 use super::Layer;
 use objc2_app_kit::{NSEvent, NSScreen, NSWindow, NSWindowCollectionBehavior};
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use objc2::{rc::Retained, AnyThread};
+use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
+use objc2_foundation::{NSDictionary, NSError};
+use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
+use std::sync::mpsc::Sender;
 use tauri::WebviewWindow;
 
 pub const SUPPORTED: bool = true;
@@ -61,4 +67,25 @@ pub fn raise(window: &WebviewWindow, front: bool) {
     let level = unsafe { if front { CGWindowLevelForKey(FLOATING) } else { CGWindowLevelForKey(ICONS) + 2 } };
     ns.setLevel(level as isize);
     ns.orderFrontRegardless();
+}
+
+/// Asks the web view to draw part of itself, which needs no screen recording permission. Runs on the main thread.
+pub fn picture(view: tauri::webview::PlatformWebview, [x, y, width, height]: [f64; 4], send: Sender<Result<String, String>>) {
+    let Some(main) = MainThreadMarker::new() else { return };
+    // SAFETY: Tauri hands over the window's live WKWebView on the main thread.
+    let Some(web) = (unsafe { (view.inner() as *const WKWebView).as_ref() }) else { return };
+    let done = block2::RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
+        // SAFETY: WebKit passes either a valid image or null.
+        let png = unsafe { image.as_ref() }.and_then(|i| i.TIFFRepresentation()).and_then(|t| NSBitmapImageRep::initWithData(NSBitmapImageRep::alloc(), &t)).and_then(|r: Retained<NSBitmapImageRep>| {
+            // SAFETY: an empty property list is always valid.
+            unsafe { r.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) }
+        });
+        send.send(png.map(|d| B64.encode(d.to_vec())).ok_or_else(|| "The preview couldn't be captured".to_string())).ok();
+    });
+    // SAFETY: plain settings on an object this function owns, then a documented asynchronous call.
+    unsafe {
+        let c = WKSnapshotConfiguration::new(main);
+        c.setRect(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)));
+        web.takeSnapshotWithConfiguration_completionHandler(Some(&c), &done);
+    }
 }

@@ -32,9 +32,21 @@ The studio talks to Codex, the part of the ChatGPT app that other programs can u
 
 **Before selling or hosting this app:** OpenAI allows this connection for local and open-source apps and [not for commercial or hosted ones](https://learn.chatgpt.com/docs/app-server#auth-endpoints). Their commercial route, Sign in with ChatGPT, [doesn't support image generation](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) as of December 2026. A commercial version needs another `Provider`, such as an image API with its own key.
 
+## Claude as second eyes
+
+ChatGPT draws; Claude checks. After a generation, Claude gets a picture of the finished desktop, your own words exactly as you typed them, and your reference pictures. It says how well they match and suggests fixes: moving, hiding or restyling things, going back to an earlier version, or a new instruction for ChatGPT. Nothing changes until you accept it.
+
+It runs the [Claude Code](https://claude.com/claude-code) program already on your Mac, signed in with your own Pro or Max plan, with every tool switched off. The app never sees that sign-in. Looks count toward your plan. The picture includes your widgets, so notes and to-dos in them are sent to Anthropic too.
+
+**Before giving this app to others:** people may use Claude Code with their own plan, but Anthropic [doesn't allow apps](https://code.claude.com/docs/en/legal-and-compliance) to offer Claude sign-in or to use plans on behalf of their users. A shared version needs an API key in `src-tauri/src/ai/claude.rs` instead.
+
+## Going back
+
+A theme is kept before new pictures arrive and before every fix. **Earlier versions**, beside Claude's view, brings any of the last 30 back, and going back can itself be undone.
+
 ## Skills and memory
 
-Beside every result are like, dislike and a bookmark. The bookmark saves it as a skill in one click; ChatGPT then studies why it works, and leaves out what belongs only to that character. Skills are picked automatically when they fit, shown before you generate, and can be switched off, locked to a theme, grouped, tested side by side, and shared. **Skills & Memory** also holds your general preferences and a record of how each result was made. Details: [docs/SKILLS.md](docs/SKILLS.md).
+Beside every result are like, dislike and a bookmark. The bookmark saves it as a skill in one click; Claude (or ChatGPT) then studies why it works, and leaves out what belongs only to that character. Skills are picked automatically when they fit, shown before you generate, and can be switched off, locked to a theme, grouped, tested side by side, and shared. **Skills & Memory** also holds your general preferences and a record of how each result was made. Details: [docs/SKILLS.md](docs/SKILLS.md).
 
 ## Editing frames
 
@@ -63,7 +75,8 @@ Closing the studio leaves the theme running; the eyes in the menu bar bring the 
 | Theme Creator | References, brief, ChatGPT wallpaper and character, automatic eye finding, progress and stop, earlier wallpapers kept, accent, lettering, corners, camera, companion preview | More than one variation at a time |
 | Character Studio | Six drawn poses from ChatGPT, or outline and background removal from any picture; 8 motions, playback, frame editor (pencil, eraser, fill, move, timing, undo), PNG/JSON/GIF/`.aseprite` export, edit in Aseprite and bring the changes back, open sprite sheets and GIFs | Selecting and copying part of a frame |
 | Library | Search, rename, duplicate, delete, collections, preview, save a theme as one file and open it elsewhere ([format](docs/THEME_FORMAT.md)) | |
-| Skills & Memory | Save any result as a skill, study by ChatGPT, automatic choice with reasons, collections, versions, side-by-side tests, memories with three learning modes, records with make again and make similar, import and export | Advice for widgets and layouts, which aren't generated; those skills carry settings instead |
+| Second eyes | Claude compares the finished desktop with your own words and suggests fixes to accept; restore points | Checking the real desktop after it is in place |
+| Skills & Memory | Save any result as a skill, study by Claude or ChatGPT, automatic choice with reasons, collections, versions, side-by-side tests, memories with three learning modes, records with make again and make similar, import and export | Advice for widgets and layouts, which aren't generated; those skills carry settings instead |
 | Icons | Nine folder icons per theme, illustrated by ChatGPT or drawn instantly in the theme's colors; put on real folders, updated when the theme changes, fully restorable | Single icons from your own pictures, app icons |
 | Sounds | Six built-in background sounds to mix, your own files, character noises and babble, mute | |
 | Desktop on Mac | Live wallpaper on all screens and spaces, widgets, roaming and talking character, restore on launch, menu bar item, open at login | Per-screen themes and widgets |

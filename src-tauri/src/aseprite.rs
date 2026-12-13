@@ -5,9 +5,9 @@ use serde::Serialize;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
-    sync::Mutex,
-    time::{Duration, Instant},
+    process::{Child, Command, Stdio},
+    sync::{Mutex, MutexGuard},
+    time::{Duration, Instant, SystemTime},
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -56,12 +56,50 @@ pub fn check(path: &Path) -> Result<Aseprite> {
     if !named {
         bail!("{} isn't Aseprite. Choose the Aseprite program itself", path.display());
     }
-    let out = Command::new(&path).arg("--version").output().context("Aseprite wouldn't start")?;
-    let version = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let version = version(&path)?;
     if !version.starts_with("Aseprite") {
         bail!("{} didn't answer like Aseprite does", path.display());
     }
     Ok(Aseprite { path, version })
+}
+
+/// Asked often, so the answer is kept for as long as the program file stays the same.
+fn version(path: &Path) -> Result<String> {
+    static KNOWN: Mutex<Vec<(PathBuf, Option<SystemTime>, String)>> = Mutex::new(vec![]);
+    let changed = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, _, v)) = known.iter().find(|(p, t, _)| p == path && *t == changed) {
+        return Ok(v.clone());
+    }
+    let _turn = turn();
+    let mut child = Command::new(path).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().context("Aseprite wouldn't start")?;
+    if !finished(&mut child, Duration::from_secs(10))? {
+        bail!("Aseprite didn't answer. Try again");
+    }
+    let out = child.wait_with_output()?;
+    let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    known.push((path.into(), changed, v.clone()));
+    Ok(v)
+}
+
+/// Two copies starting at the same moment can block each other for good, so they take turns.
+fn turn() -> MutexGuard<'static, ()> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Waits for a program, and stops it at the limit.
+fn finished(child: &mut Child, limit: Duration) -> Result<bool> {
+    let until = Instant::now() + limit;
+    while child.try_wait()?.is_none() {
+        if Instant::now() > until {
+            child.kill().ok();
+            child.wait().ok();
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    Ok(true)
 }
 
 /// A path the user configured wins, and is never silently replaced by another install.
@@ -78,24 +116,13 @@ pub fn open(app: &Aseprite, file: &Path) -> Result<()> {
 }
 
 /// Runs Aseprite without its window. False means it was still going at the limit and was stopped.
-/// Two copies starting at the same moment can block each other for good, so they take turns.
 pub fn run(app: &Aseprite, args: &[OsString], limit: Duration) -> Result<bool> {
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let _turn = turn();
     let mut child = Command::new(&app.path)
         .args(args)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .spawn().context("Aseprite wouldn't start")?;
-    let until = Instant::now() + limit;
-    while child.try_wait()?.is_none() {
-        if Instant::now() > until {
-            child.kill().ok();
-            child.wait().ok();
-            return Ok(false);
-        }
-        std::thread::sleep(Duration::from_millis(30));
-    }
-    Ok(true)
+    finished(&mut child, limit)
 }
 
 /// Runs a Lua script on a copy of a sprite and returns the changed copy. A script can do anything the

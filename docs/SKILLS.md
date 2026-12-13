@@ -8,14 +8,14 @@ These are instructions for the picture generator inside this app. They are not C
 
 ## Who does the studying
 
-The original request named Claude. The app has no Claude connection: it works through the person's ChatGPT plan, so ChatGPT studies results, improves wording and suggests memories. It all goes through the `Provider` trait in `src-tauri/src/ai/`, so another service can take over without changing skills.
+Claude, when Claude Code is signed in and **Study saved skills** is on in Settings. Otherwise ChatGPT. Both go through the `Session` trait in `src-tauri/src/ai/` and get the same question.
 
 ## Facts and readings
 
 | Sign | Meaning | Comes from |
 | --- | --- | --- |
 | File | Recorded by the app | Prompts, model, sprite settings, changes made by hand |
-| Eye | Read from the pictures | ChatGPT's view of why a result works |
+| Eye | Read from the pictures | Claude's or ChatGPT's view of why a result works |
 | Pencil | Written by you | Your words and ticks |
 
 The app never asks the model for settings, and tells it not to state any. What the provider doesn't report, such as the image model's name or a seed, is shown as not reported.

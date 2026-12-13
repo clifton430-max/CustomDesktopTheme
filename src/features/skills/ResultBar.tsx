@@ -6,7 +6,7 @@ import { Button, Chips, field, IconButton, Modal } from "../../design/ui";
 import { say } from "../../store";
 import { assetsOf, type Result } from "../../skills/draft";
 import { DISLIKED, KINDS, LIKED } from "../../skills/model";
-import { giveFeedback, keepRecord, learnFrom, recordOf, saveAsSkill, showSkills, useSkills } from "../../skills/store";
+import { giveFeedback, keepRecord, learnFrom, reader, recordOf, saveAsSkill, showSkills, useSkills } from "../../skills/store";
 
 type Asking = "save" | "dislike" | "why" | "remember" | "never" | "improve";
 
@@ -67,7 +67,7 @@ export function ResultBar({ result, className = "" }: { result: Result; classNam
 
 export function SaveSkill({ result, onClose }: { result: Result; onClose: () => void }) {
   const [liked, setLiked] = useState<string[]>(["Everything"]), [comment, setComment] = useState(""), [name, setName] = useState("");
-  const ready = useAi((s) => s.account?.access === "ready");
+  const who = reader();
   const pick = (next: string[]) => {
     const all = next.includes("Everything") && !liked.includes("Everything");
     setLiked(all || !next.length ? ["Everything"] : next.filter((x) => x !== "Everything"));
@@ -75,7 +75,7 @@ export function SaveSkill({ result, onClose }: { result: Result; onClose: () => 
   const save = () => { void saveAsSkill(result, liked, comment, name); onClose(); };
   return (
     <Modal title="What did you like?" onClose={onClose} footer={<>
-      <p className="mr-auto text-sm text-muted">{ready ? "ChatGPT then studies the result, using your plan." : "Keeps the settings the app recorded."}</p>
+      <p className="mr-auto text-sm text-muted">{who ? `${who.name} then studies the result, using your plan.` : "Keeps the settings the app recorded."}</p>
       <Button onClick={onClose}>Cancel</Button><Button look="primary" onClick={save}>Save skill</Button></>}>
       <Chips label="What you liked" options={["Everything", ...Object.keys(LIKED)]} value={liked} onChange={pick} />
       <textarea aria-label="In your own words" rows={3} maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="In your own words, if you like" className={`${field} resize-y py-2`} />
@@ -96,7 +96,7 @@ function Opinion({ asking, about, onClose, onImprove }: {
   asking: Exclude<Asking, "save">; about: { kind: Result["kind"]; assets: string[]; themeId: string | null }; onClose: () => void; onImprove: (what: string) => void;
 }) {
   const [reasons, setReasons] = useState<string[]>([]), [comment, setComment] = useState("");
-  const learning = useSkills((s) => s.learning), ready = useAi((s) => s.account?.access === "ready");
+  const learning = useSkills((s) => s.learning), who = reader(), ready = !!who;
   const { title, hint, action } = TEXT[asking], liked = asking === "why" || asking === "remember", always = asking === "remember" || asking === "never";
   const empty = !reasons.length && !comment.trim();
   function send() {
@@ -108,7 +108,7 @@ function Opinion({ asking, about, onClose, onImprove }: {
     onClose();
   }
   const note = asking === "improve" ? "Sends the picture to ChatGPT. The current one stays available."
-    : always ? (empty && ready ? "Leave it empty and ChatGPT names the style." : "Remembered right away. You can change it in Memory.")
+    : always ? (empty && ready ? `Leave it empty and ${who!.name} names the style.` : "Remembered right away. You can change it in Memory.")
     : learning === "manual" ? "Learning is set to manual, so this is only noted." : learning === "assisted" ? "You approve anything learned from this." : "Anything learned from this is remembered.";
   return (
     <Modal title={title} onClose={onClose} footer={<>
