@@ -40,15 +40,11 @@ Wallpapers and characters are made with the person's own ChatGPT plan. There are
 
 The studio talks to Codex, the part of the ChatGPT app that other programs can use. It never sees the sign-in itself. References and the brief are sent to OpenAI only when you choose **Create** or **Find eyes**.
 
-**Before selling or hosting this app:** OpenAI allows this connection for local and open-source apps and [not for commercial or hosted ones](https://learn.chatgpt.com/docs/app-server#auth-endpoints). Their commercial route, Sign in with ChatGPT, [doesn't support image generation](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) as of December 2026. A commercial version needs another `Provider`, such as an image API with its own key.
-
 ## Claude as second eyes
 
 ChatGPT draws; Claude checks. After a generation, Claude gets a picture of the finished desktop, your own words exactly as you typed them, and your reference pictures. It says how well they match and suggests fixes: moving, hiding or restyling things, going back to an earlier version, or a new instruction for ChatGPT. Nothing changes until you accept it.
 
 It runs the [Claude Code](https://claude.com/claude-code) program already on your Mac, signed in with your own Pro or Max plan, with every tool switched off. The app never sees that sign-in. Looks count toward your plan. The picture includes your widgets, so notes and to-dos in them are sent to Anthropic too.
-
-**Before giving this app to others:** people may use Claude Code with their own plan, but Anthropic [doesn't allow apps](https://code.claude.com/docs/en/legal-and-compliance) to offer Claude sign-in or to use plans on behalf of their users. A shared version needs an API key in `src-tauri/src/ai/claude.rs` instead.
 
 ## Going back
 
@@ -68,11 +64,11 @@ In Character Studio, **Edit frames** opens the current animation. Keys: B pencil
 
 **Put on desktop** in Theme Creator places the live wallpaper behind your icons on every screen and the character on the main one. Choose in Theme Creator whether it is always visible or walks behind your windows. Drag the character to move it, click it for a reaction, and leave the mouse still for a minute and it naps. Everything around the character stays clickable.
 
-Widgets sit just above the icons, on the main screen. Buttons and checkboxes work there; everywhere else clicks reach the icons underneath. The music widget asks once for permission to control Music or Spotify. Weather comes from [Open-Meteo](https://open-meteo.com), which is free for non-commercial use and receives only the place you pick.
+Widgets sit just above the icons, on the main screen. Buttons and checkboxes work there; everywhere else clicks reach the icons underneath. The music widget asks once for permission to control Music or Spotify. Weather comes from [Open-Meteo](https://open-meteo.com), which receives only the place you pick.
 
 **Icons** puts themed icons on folders you choose. A folder's earlier icon is kept and comes back with **Restore all folders**; do that before deleting the app. Apps and system folders are left alone, because changing them can break them.
 
-**Sounds** gives each theme a background mix: rain, fireplace, wind, waves, night, a music box, and your own files. They are made by the app, so there are no recordings to license. Your character can make a noise when clicked and babble when it speaks. Sounds play only while the theme is on the desktop, stop when the display sleeps, and can be muted from the menu bar.
+**Sounds** gives each theme a background mix: rain, fireplace, wind, waves, night, a music box, and your own files. The app generates the built-in sounds. Your character can make a noise when clicked and babble when it speaks. Sounds play only while the theme is on the desktop, stop when the display sleeps, and can be muted from the menu bar.
 
 Closing the studio leaves the theme running; the eyes in the menu bar bring the studio back or take the theme off. The Mac's own wallpaper setting is never changed, so quitting restores it. **Open at login** is in Settings.
 
