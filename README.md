@@ -2,6 +2,16 @@
 
 A desktop studio that turns a picture, GIF or video into a theme. The studio itself takes on the colors, lettering and light of whatever you give it.
 
+## Make your first theme
+
+**1.** Choose a picture or drop it onto the dashboard. The studio picks colors and lettering from the image.
+
+![Dashboard showing the Alpine Dusk landscape and its color palette](docs/screenshots/dashboard.png)
+
+**2.** Open **Theme Editor** to add text, shapes or effects on the left. Choose an accent color and adjust the lettering on the right.
+
+![Theme Editor with layer tools on the left and theme colors on the right](docs/screenshots/editor.png)
+
 ## Run it
 
 Needs Node 22+, Rust 1.94+ and the [Tauri system requirements](https://tauri.app/start/prerequisites/) for your OS.
